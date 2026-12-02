@@ -79,9 +79,8 @@ reset() {
     adb shell settings put secure enabled_accessibility_services $SVC
     adb shell settings put secure accessibility_enabled 1
     sleep 6
-    adb logcat -c
     adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1; sleep 3   # neutral screen (always free)
-    if adb logcat -d -s WATabBlocker | grep -q "foreground:"; then
+    if adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -q ServiceRecord; then
       if [ "${LOCK:-0}" = 1 ]; then
         adb shell dpm set-active-admin $PKG/com.selfblock.whatsappblocker.AppAdminReceiver >/dev/null 2>&1
         adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1   # = self-repair set up
@@ -91,6 +90,7 @@ reset() {
     log "  Umer OS service not reacting yet (try $try), switching it off and on"
     adb shell settings put secure enabled_accessibility_services "''"; sleep 20
   done
+  adb shell settings put secure enabled_accessibility_services $SVC
   log "  WARNING: Umer OS service never reacted"
   SERVICE_DEAD=1
 }
