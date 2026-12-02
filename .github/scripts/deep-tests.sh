@@ -21,7 +21,8 @@ GPT=com.openai.chatgpt
 echo "test,what,expected_s,actual_s,diff_s,result" > "$OUT/results.csv"
 FAILED=0
 log() { echo "[$(date +%H:%M:%S)] $*"; }
-adb() { timeout 90 command adb "$@"; local r=$?; [ $r = 124 ] && echo "  (adb timed out: $*)" >&2; return $r; }
+ADB_BIN=$(command -v adb)
+adb() { timeout 90 "$ADB_BIN" "$@"; local r=$?; [ $r = 124 ] && echo "  (adb timed out: $*)" >&2; return $r; }
 
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
 ls -la "$APK"; adb install -r "$APK" || { echo "INSTALL FAILED ($APK)"; touch "$OUT/FAILED"; exit 0; }
