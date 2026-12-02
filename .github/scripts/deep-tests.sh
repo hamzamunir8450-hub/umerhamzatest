@@ -24,7 +24,7 @@ log() { echo "[$(date +%H:%M:%S)] $*"; }
 adb() { timeout 90 command adb "$@"; local r=$?; [ $r = 124 ] && echo "  (adb timed out: $*)" >&2; return $r; }
 
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
-adb install -r "$APK" >/dev/null || { echo "INSTALL FAILED"; touch "$OUT/FAILED"; exit 0; }
+ls -la "$APK"; adb install -r "$APK" || { echo "INSTALL FAILED ($APK)"; touch "$OUT/FAILED"; exit 0; }
 for a in dummy-apks/*.apk; do case "$a" in *escape*) continue;; esac; adb install -r "$a" >/dev/null 2>&1 || echo "kept the phone's own $(basename "$a" .apk)"; done
 # YouTube on Android 13+ asks for notification permission on first open; answer it up front.
 adb shell pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
