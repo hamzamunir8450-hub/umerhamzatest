@@ -260,6 +260,33 @@ if want L; then log "L lock and escape tests"
   check L10 "force stop from a computer: blocking comes back (took $(( $(date +%s) - T0 )) s)" "$back"
   crashcheck L
 fi
+
+if want S; then log "S open every Umer OS screen, look for crashes"
+  reset
+  for A in $(grep -o 'android:name="\.[A-Za-z0-9]*Activity"' app-src/UmerOS-App/app/src/main/AndroidManifest.xml | sed 's/.*"\.\(.*\)"/\1/' | sort -u); do
+    adb logcat -c
+    adb shell am start -W -n "$PKG/com.selfblock.whatsappblocker.$A" >/dev/null 2>&1; sleep 4; shot "S-$A"
+    if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q "$PKG"; then
+      adb logcat -d | grep -A40 "FATAL EXCEPTION" > "$OUT/crash-S-$A.txt"; check S "screen $A opens" CRASHED
+    else check S "screen $A opens" OK; fi
+    adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 1
+  done
+fi
+if want E; then log "E more escape tricks"
+  LOCK=1 reset "$FOOD=0" "$YT=0"
+  guard_check E1 "Users / Guest page (a second user would have no Umer OS) needs the password" E1-users -a android.settings.USER_SETTINGS
+  r=$(time_until_closed com.android.chrome 20); shot E2-chrome
+  check E2 "Chrome (other browser) is blocked" "$( [ "$r" != NOT_CLOSED ] && echo OK || echo OPENED)"
+  adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=dQw4w9WgXcQ" >/dev/null 2>&1; sleep 8; shot E3-link
+  check E3 "YouTube link from another app is blocked" "$(top | grep -qE "youtube|chrome" && echo "OPEN: $(top | sed 's/.* u0 //')" || echo OK)"
+  adb shell am start --windowingMode 3 -n $FOOD/dummy.Main >/dev/null 2>&1; sleep 8; shot E4-split
+  check E4 "split screen trick: foodpanda (0 min) still blocked" "$(adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$FOOD" && echo OPEN || echo OK)"
+  adb shell am start --windowingMode 5 -n $FOOD/dummy.Main >/dev/null 2>&1; sleep 8; shot E5-freeform
+  check E5 "floating window trick: foodpanda still blocked" "$(adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$FOOD" && echo OPEN || echo OK)"
+  adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3; shot E6-recents
+  adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1
+  crashcheck E
+fi
 adb logcat -d > "$OUT/logcat.txt"
 cat "$OUT/results.csv"
 [ $FAILED = 1 ] && touch "$OUT/FAILED"
