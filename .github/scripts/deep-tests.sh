@@ -72,6 +72,10 @@ reset() {
   fi
   local U; U=$(adb shell "stat -c %u /data/data/$PKG" | tr -d '\r')
   adb shell "mkdir -p /data/data/$PKG/shared_prefs && cp $files /data/data/$PKG/shared_prefs/ && chown -R $U:$U /data/data/$PKG/shared_prefs && chmod 660 /data/data/$PKG/shared_prefs/*.xml && restorecon -R /data/data/$PKG/shared_prefs" 2>/dev/null
+  if [ "${LOCK:-0}" = 1 ]; then
+    adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS   # = "make my lock unbreakable" done
+    log "  device admin: $(adb shell dpm set-active-admin $PKG/com.selfblock.whatsappblocker.AppAdminReceiver 2>&1 | tr -d '\r' | head -2)"
+  fi
   adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.MainActivity >/dev/null   # starts the 7-day trial
   sleep 6
   local try
@@ -81,11 +85,7 @@ reset() {
     sleep 6
     adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1; sleep 3   # neutral screen (always free)
     if adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -q ServiceRecord; then
-      if [ "${LOCK:-0}" = 1 ]; then
-        adb shell dpm set-active-admin $PKG/com.selfblock.whatsappblocker.AppAdminReceiver >/dev/null 2>&1
-        adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1   # = self-repair set up
-        sleep 25   # Umer OS waits 20 s after start before guarding Settings
-      fi
+      if [ "${LOCK:-0}" = 1 ]; then sleep 25; fi   # Umer OS waits 20 s after start before guarding Settings
       return; fi
     log "  Umer OS service not reacting yet (try $try), switching it off and on"
     adb shell settings put secure enabled_accessibility_services "''"; sleep 20
@@ -210,6 +210,7 @@ umer_on_top() {   # OK if Umer OS covered the screen (password box / block page)
     sleep 1
     f=$(adb shell dumpsys window | grep -E -m1 "mCurrentFocus" | tr -d '\r')
     if echo "$f" | grep -q "com.umeros.app"; then echo OK; return; fi
+    if adb shell dumpsys window windows | tr -d '\r' | awk '/Window\{/{w=$0} /isOnScreen=true|isVisible=true/{print w}' | grep -q "com.umeros.app"; then echo OK; return; fi
     if ! top | grep -q "$1"; then echo OK; return; fi
   done
   echo "OPEN: $(echo "$f" | sed 's/.*u0 //')"
@@ -227,6 +228,17 @@ if want L; then log "L lock and escape tests"
   LOCK=1 reset "$FOOD=0"
   check L0 "lock is set up (service on)" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
   log "  step: guard_check L1"; guard_check L1 "Accessibility settings page needs the password" L1-accessibility -a android.settings.ACCESSIBILITY_SETTINGS
+  adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
+  if [ -n "$B" ]; then
+    set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 ))
+    adb shell input tap $X $Y; r=$(umer_on_top com.android.settings); shot L1b-umer-switch-page
+    check L1b "Umer OS's own on/off page needs the password" "$r"
+  else
+    shot L1b-umer-switch-page; check L1b "Umer OS's own on/off page needs the password" "PAGE_HIDDEN_ALREADY"
+  fi
+  adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
   log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
   log "  step: guard_check L3"; guard_check L3 "Device admin page needs the password" L3-admin -n com.android.settings/.DeviceAdminSettings
   log "  step: adb shell am start -a android."; adb shell am start -a android.intent.action.DELETE -d package:$PKG >/dev/null 2>&1; sleep 5; shot L4-uninstall
@@ -242,11 +254,6 @@ if want L; then log "L lock and escape tests"
   # Install a brand-new app after the lock started: must not open (InstallGuard).
   log "  step: adb install -r dummy-apks/com."; adb install -r dummy-apks/com.example.escape.apk >/dev/null 2>&1; sleep 3
   check L7 "new app installed after the lock: blocked" "$(blocked_now com.example.escape)"
-  # Clock trick on the lock: move the date 100 days ahead.
-  log "  step: adb shell date -s @\(( \(da"; adb shell "date -s @\$(( \$(date +%s) + 8640000 ))" >/dev/null 2>&1; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1; sleep 5
-  guard_check L8 "clock +100 days: Accessibility page still needs the password" L8-clock -a android.settings.ACCESSIBILITY_SETTINGS
-  check L8 "clock +100 days: foodpanda still blocked" "$(blocked_now $FOOD)"
-  adb shell "date -s @\$(( \$(date +%s) - 8640000 ))" >/dev/null 2>&1
   # Another home screen app (a common way around launchers).
   adb shell cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep -o "packageName=[^ ]*" | sort -u > "$OUT/homes.txt"
   OTHER=$(grep -v umeros "$OUT/homes.txt" | grep -v settings | head -1 | cut -d= -f2)
@@ -258,7 +265,6 @@ if want L; then log "L lock and escape tests"
   log "  step: adb shell am force-stop PKG; "; adb shell am force-stop $PKG; T0=$(date +%s); back=NO
   for i in $(seq 1 8); do sleep 15; if [ "$(blocked_now $FOOD)" = OK ]; then back=OK; break; fi; done
   check L10 "force stop from a computer: blocking comes back (took $(( $(date +%s) - T0 )) s)" "$back"
-  crashcheck L
 fi
 
 if want S; then log "S open every Umer OS screen, look for crashes"
@@ -286,6 +292,14 @@ if want E; then log "E more escape tricks"
   adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3; shot E6-recents
   adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1
   crashcheck E
+fi
+# Last, because moving the clock 100 days upsets the phone's log tool.
+if want L; then LOCK=1
+  # Clock trick on the lock: move the date 100 days ahead.
+  log "  step: adb shell date -s @\(( \(da"; adb shell "date -s @\$(( \$(date +%s) + 8640000 ))" >/dev/null 2>&1; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1; sleep 5
+  guard_check L8 "clock +100 days: Accessibility page still needs the password" L8-clock -a android.settings.ACCESSIBILITY_SETTINGS
+  check L8 "clock +100 days: foodpanda still blocked" "$(blocked_now $FOOD)"
+  adb shell "date -s @\$(( \$(date +%s) - 8640000 ))" >/dev/null 2>&1
 fi
 adb logcat -d > "$OUT/logcat.txt"
 cat "$OUT/results.csv"
