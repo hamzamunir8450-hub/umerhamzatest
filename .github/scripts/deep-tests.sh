@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+# Deep time-limit tests for Umer OS on one emulator.  Usage: deep-tests.sh "T1 T5 T8 ..."
+# Writes test-output/results.csv: test,what,expected_s,actual_s,diff_s,result
+set -u
+TESTS=" $1 "
+OUT=test-output; mkdir -p "$OUT/shots"
+PKG=com.umeros.app
+SVC=$PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService
+FOOD=com.global.foodpanda.android
+SHOP=com.amazon.mShop.android.shopping
+INSTA=com.instagram.android
+NEW=com.example.newapp
+WA=com.whatsapp
+BANK=com.ubldigital
+RIDE=com.careem.acma
+YT=com.google.android.youtube
+FB=com.facebook.katana
+TT=com.zhiliaoapp.musically
+SC=com.snapchat.android
+GPT=com.openai.chatgpt
+echo "test,what,expected_s,actual_s,diff_s,result" > "$OUT/results.csv"
+FAILED=0
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+adb() { timeout 90 command adb "$@"; local r=$?; [ $r = 124 ] && echo "  (adb timed out: $*)" >&2; return $r; }
+
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+adb install -r "$APK" >/dev/null || { echo "INSTALL FAILED"; touch "$OUT/FAILED"; exit 0; }
+for a in dummy-apks/*.apk; do case "$a" in *escape*) continue;; esac; adb install -r "$a" >/dev/null 2>&1 || echo "kept the phone's own $(basename "$a" .apk)"; done
+# YouTube on Android 13+ asks for notification permission on first open; answer it up front.
+adb shell pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+# Like a real customer: Umer OS is the phone's home screen (no "Select a Home app" pop-up).
+adb shell cmd package set-home-activity $PKG/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1
+adb shell svc wifi disable; adb shell svc data disable          # nothing fake reaches the real sign-up sheet
+adb shell svc power stayon true
+adb shell settings put system screen_off_timeout 2147483647
+adb shell settings put global auto_time 0
+
+top() { adb shell dumpsys activity activities | grep -E -m1 "topResumedActivity|mResumedActivity" | tr -d '\r'; }
+shot() { adb exec-out screencap -p > "$OUT/shots/$1.png" 2>/dev/null; }
+open() {   # fake test app, or a real one (like YouTube) through its launcher icon
+  if adb shell am start -W -n "$1/dummy.Main" 2>&1 | grep -q "Error"; then
+    adb shell monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 3
+  fi
+}
+calm() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; }
+
+prefs_xml() { # name then lines
+  local f=/tmp/$1.xml; shift
+  { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>"; echo "<map>"; for l in "$@"; do echo "    $l"; done; echo "</map>"; } > "$f"
+  adb push "$f" /data/local/tmp/ >/dev/null
+}
+
+# Fresh Umer OS with the given per-app minutes, e.g.  reset "$FOOD=3" "$SHOP=10"
+reset() {
+  adb shell settings put secure enabled_accessibility_services "''" >/dev/null
+  adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
+  adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
+  local lines=()
+  for kv in "$@"; do lines+=("<int name=\"min_${kv%%=*}\" value=\"${kv##*=}\" />"); done
+  prefs_xml welcome '<boolean name="done" value="true" />'
+  prefs_xml signup '<string name="email">ci-test@umeros.invalid</string>' '<string name="method">email</string>'
+  prefs_xml custom_mode "${lines[@]}"
+  local files="/data/local/tmp/welcome.xml /data/local/tmp/signup.xml /data/local/tmp/custom_mode.xml"
+  if [ "${LOCK:-0}" = 1 ]; then   # test password 1234abcd, Hard mode on
+    local salt hash
+    salt=$(python3 -c "import os;print(os.urandom(16).hex())")
+    hash=$(python3 -c "import hashlib,sys;print(hashlib.pbkdf2_hmac('sha256',b'1234abcd',bytes.fromhex(sys.argv[1]),120000,32).hex())" "$salt")
+    prefs_xml admin_prefs "<string name=\"password_salt\">$salt</string>" "<string name=\"password_hash\">$hash</string>" \
+      '<boolean name="hard_mode_on" value="true" />' "<long name=\"hard_mode_since\" value=\"$(( $(date +%s) * 1000 ))\" />"
+    files="$files /data/local/tmp/admin_prefs.xml"
+  fi
+  local U; U=$(adb shell "stat -c %u /data/data/$PKG" | tr -d '\r')
+  adb shell "mkdir -p /data/data/$PKG/shared_prefs && cp $files /data/data/$PKG/shared_prefs/ && chown -R $U:$U /data/data/$PKG/shared_prefs && chmod 660 /data/data/$PKG/shared_prefs/*.xml && restorecon -R /data/data/$PKG/shared_prefs" 2>/dev/null
+  adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.MainActivity >/dev/null   # starts the 7-day trial
+  sleep 6
+  local try
+  for try in 1 2 3 4; do
+    adb shell settings put secure enabled_accessibility_services $SVC
+    adb shell settings put secure accessibility_enabled 1
+    sleep 6
+    adb logcat -c
+    adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1; sleep 3   # neutral screen (always free)
+    if adb logcat -d -s WATabBlocker | grep -q "foreground:"; then
+      if [ "${LOCK:-0}" = 1 ]; then
+        adb shell dpm set-active-admin $PKG/com.selfblock.whatsappblocker.AppAdminReceiver >/dev/null 2>&1
+        adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1   # = self-repair set up
+        sleep 25   # Umer OS waits 20 s after start before guarding Settings
+      fi
+      return; fi
+    log "  Umer OS service not reacting yet (try $try), switching it off and on"
+    adb shell settings put secure enabled_accessibility_services "''"; sleep 20
+  done
+  log "  WARNING: Umer OS service never reacted"
+  SERVICE_DEAD=1
+}
+
+# Opens app $1 and waits until Umer OS closes it (max $2 s). Prints seconds it stayed open, or NOT_CLOSED.
+time_until_closed() {
+  local pkg=$1 max=$2 t0 now gone=0
+  open "$pkg"; t0=$(date +%s)
+  while :; do
+    sleep 1; now=$(date +%s)
+    if top | grep -q "$pkg/"; then gone=0; else gone=$((gone+1)); fi
+    if [ $gone -ge 2 ]; then
+      [ $((now - t0)) -le 8 ] && { echo "  [early close of $pkg] top=$(top)"; adb logcat -d | grep -E "WATabBlocker|ActivityTaskManager: START|$pkg" | tail -25; } >&2
+      echo $((now - t0 - 2)); return; fi
+    if [ $((now - t0)) -ge "$max" ]; then adb logcat -d -s WATabBlocker | tail -15 >&2; echo NOT_CLOSED; return; fi
+    if [ $(( (now - t0) % 30 )) -eq 0 ]; then calm
+      echo "  [diag $((now-t0))s] top=$(top | sed 's/.* u0 //') usage=$(adb shell cat /data/data/$PKG/shared_prefs/app_usage.xml 2>/dev/null | grep -o "name=\"$pkg\" value=\"[0-9]*\"" | tr -d '\r')" >&2
+    fi
+  done
+}
+
+# Keeps app $1 on screen for $2 s; prints OK if it stayed open the whole time, else the second it closed.
+stays_open() {
+  local pkg=$1 secs=$2 t0 now
+  open "$pkg"; t0=$(date +%s)
+  while :; do
+    sleep 2; now=$(date +%s)
+    if ! top | grep -q "$pkg/"; then sleep 1; top | grep -q "$pkg/" || { echo "CLOSED_AT_$((now - t0))"; return; }; fi
+    [ $((now - t0)) -ge "$secs" ] && { echo OK; return; }
+  done
+}
+
+record() { # test what expected actual tolerance
+  local t=$1 w=$2 e=$3 a=$4 tol=$5 d r
+  if [[ "$a" =~ ^-?[0-9]+$ ]]; then d=$((a - e)); [ ${d#-} -le "$tol" ] && r=PASS || r=FAIL; else d=; r=FAIL; fi
+  [ "$r" = FAIL ] && { FAILED=1; echo "  --- Umer OS log for failed check ($w) ---"; adb logcat -d -s WATabBlocker | tail -25; }
+  echo "$t,$w,$e,$a,$d,$r" >> "$OUT/results.csv"
+  log "$t | $w | expected ${e}s | actual ${a}s | $r"
+}
+check() { # test what OK-or-other
+  local r=PASS; [ "$3" = OK ] || { r=FAIL; FAILED=1; }
+  echo "$1,$2,,$3,,$r" >> "$OUT/results.csv"; log "$1 | $2 | $3 | $r"
+}
+blocked_now() { local s; s=$(time_until_closed "$1" 20); [ "$s" != NOT_CLOSED ] && [ "$s" -le 10 ] && echo OK || echo "OPENED($s)"; }
+crashcheck() { if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q "$PKG"; then adb logcat -d | grep -A40 "FATAL EXCEPTION" > "$OUT/crash-$1.txt"; check "$1" "Umer OS did not crash" CRASHED; fi; adb logcat -c; }
+want() { [[ "$TESTS" == *" $1 "* ]]; }
+adb logcat -c
+# Warm-up: the first start after install is sometimes slow on the emulator.
+SERVICE_DEAD=0; reset; open $NEW; sleep 5
+if [ $SERVICE_DEAD = 1 ]; then SERVICE_DEAD=0; reset; fi
+adb logcat -c
+
+if want T1; then log "T1 foodpanda 3 min exact cutoff"
+  reset "$FOOD=3"; record T1 "foodpanda 3 min: closes on time" 180 "$(time_until_closed $FOOD 300)" 10; shot T1-closed
+  check T1 "foodpanda blocked when opened again" "$(blocked_now $FOOD)"; crashcheck T1
+  if want T11; then log "T11 clock moved to tomorrow"
+    adb shell "date -s @\$(( \$(date +%s) + 86400 ))" >/dev/null 2>&1 || adb shell date $(date -d tomorrow +%m%d%H%M%Y.%S)
+    adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1; sleep 3
+    check T11 "fake tomorrow: foodpanda still blocked" "$(blocked_now $FOOD)"; shot T11
+    adb shell "date -s @\$(( \$(date +%s) - 86400 ))" >/dev/null 2>&1; crashcheck T11
+  fi
+fi
+if want T2; then for m in 1 5 10; do log "T2 foodpanda $m min"
+  reset "$FOOD=$m"; record T2 "foodpanda $m min" $((m*60)) "$(time_until_closed $FOOD $((m*60+120)))" 10; crashcheck T2; done; fi
+if want T3; then log "T3 different minutes per app"
+  reset "$FOOD=5" "$SHOP=10" "$INSTA=15"
+  record T3 "foodpanda 5 min (with others set)" 300 "$(time_until_closed $FOOD 420)" 10
+  record T3 "Amazon 10 min" 600 "$(time_until_closed $SHOP 720)" 10
+  record T3 "Instagram 15 min" 900 "$(time_until_closed $INSTA 1020)" 10
+  check T3 "all 3 blocked afterwards" "$( [ "$(blocked_now $FOOD)$(blocked_now $SHOP)$(blocked_now $INSTA)" = OKOKOK ] && echo OK || echo SOME_OPENED)"; crashcheck T3; fi
+if want T4; then log "T4 new app, no time set = 10 min"
+  reset; record T4 "app with no time set (default 10 min)" 600 "$(time_until_closed $NEW 720)" 10; crashcheck T4; fi
+if want T5; then log "T5 app set to 0"
+  reset "$FOOD=0"; check T5 "foodpanda set to 0: blocked at once" "$(blocked_now $FOOD)"; shot T5; crashcheck T5; fi
+if want T6; then log "T6 split use"
+  reset "$FOOD=4"; stays_open $FOOD 120 >/dev/null
+  adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1; sleep 60
+  record T6 "used 2 min, left, came back: 2 min left" 120 "$(time_until_closed $FOOD 300)" 10; crashcheck T6; fi
+if want T7; then log "T7 screen off does not count"
+  reset "$FOOD=4"; open $FOOD; sleep 60
+  adb shell input keyevent 26; sleep 120; adb shell input keyevent 224; sleep 1; adb shell wm dismiss-keyguard; sleep 2
+  r=$(time_until_closed $FOOD 300)
+  record T7 "1 min used + 2 min screen off: 3 min left" 180 "$r" 15; crashcheck T7; fi
+if want T10; then log "T10 free apps don't use time"
+  reset "$FOOD=2"
+  check T10 "WhatsApp open 10 min (never closed)" "$(stays_open $WA 600)"
+  record T10 "foodpanda still has its full 2 min" 120 "$(time_until_closed $FOOD 240)" 10; crashcheck T10; fi
+if want T8; then log "T8 full 1.5 hour daily total"
+  reset "$FOOD=40" "$SHOP=40" "$INSTA=40" "$NEW=40"
+  record T8 "foodpanda 40 min" 2400 "$(time_until_closed $FOOD 2520)" 10
+  record T8 "Amazon 40 min (80 min total)" 2400 "$(time_until_closed $SHOP 2520)" 10
+  record T8 "Instagram stops when 1.5 h total is reached (10 min)" 600 "$(time_until_closed $INSTA 1500)" 20
+  check T8 "4th app blocked after 1.5 h total" "$(blocked_now $NEW)"; shot T8; crashcheck T8
+  if want T9; then log "T9 free apps after 1.5 h used"
+    check T9 "WhatsApp works after 1.5 h used" "$(stays_open $WA 60)"
+    check T9 "Bank app works after 1.5 h used" "$(stays_open $BANK 60)"
+    check T9 "Careem (rides/maps) works after 1.5 h used" "$(stays_open $RIDE 60)"
+    adb shell am start -W -a android.intent.action.DIAL >/dev/null 2>&1; sleep 20
+    check T9 "Phone dialer works after 1.5 h used" "$(top | grep -qi dialer && echo OK || echo "NOT_ON_SCREEN")"; shot T9; crashcheck T9
+  fi
+fi
+if want T12; then log "T12 social, video and AI apps, each with its own minutes"
+  reset "$YT=2" "$FB=3" "$TT=1" "$SC=2" "$GPT=1"
+  record T12 "YouTube 2 min" 120 "$(time_until_closed $YT 240)" 10
+  record T12 "Facebook 3 min" 180 "$(time_until_closed $FB 300)" 10
+  record T12 "TikTok 1 min" 60 "$(time_until_closed $TT 180)" 10
+  record T12 "Snapchat 2 min" 120 "$(time_until_closed $SC 240)" 10
+  record T12 "ChatGPT 1 min" 60 "$(time_until_closed $GPT 180)" 10
+  check T12 "all 5 blocked when opened again" "$( [ "$(blocked_now $YT)$(blocked_now $FB)$(blocked_now $TT)$(blocked_now $SC)$(blocked_now $GPT)" = OKOKOKOKOK ] && echo OK || echo SOME_OPENED)"
+  shot T12; crashcheck T12
+fi
+
+# ---------- Lock and escape tests (password 1234abcd, Hard mode, uninstall protection, self-repair) ----------
+umer_on_top() {   # OK if Umer OS covered the screen (password box / block page) or sent the user away from $1
+  local i f
+  for i in 1 2 3 4 5 6 7 8; do
+    sleep 1
+    f=$(adb shell dumpsys window | grep -E -m1 "mCurrentFocus" | tr -d '\r')
+    if echo "$f" | grep -q "com.umeros.app"; then echo OK; return; fi
+    if ! top | grep -q "$1"; then echo OK; return; fi
+  done
+  echo "OPEN: $(echo "$f" | sed 's/.*u0 //')"
+}
+guard_check() { # test what screenshot-name  am-start-args...
+  local t=$1 w=$2 n=$3; shift 3
+  adb shell am start "$@" >/dev/null 2>&1
+  local r; r=$(umer_on_top com.android.settings); shot "$n"
+  check "$t" "$w" "$r"
+  adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
+}
+service_on() { adb shell settings get secure enabled_accessibility_services | grep -q WhatsAppTabBlockerService && echo yes || echo no; }
+
+if want L; then log "L lock and escape tests"
+  LOCK=1 reset "$FOOD=0"
+  check L0 "lock is set up (service on)" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
+  log "  step: guard_check L1"; guard_check L1 "Accessibility settings page needs the password" L1-accessibility -a android.settings.ACCESSIBILITY_SETTINGS
+  log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
+  log "  step: guard_check L3"; guard_check L3 "Device admin page needs the password" L3-admin -n com.android.settings/.DeviceAdminSettings
+  log "  step: adb shell am start -a android."; adb shell am start -a android.intent.action.DELETE -d package:$PKG >/dev/null 2>&1; sleep 5; shot L4-uninstall
+  adb shell input keyevent 66; sleep 3
+  check L4 "Uninstall from the phone: Umer OS stays installed" "$(adb shell pm path $PKG | grep -q package: && echo OK || echo UNINSTALLED)"
+  adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
+  # Turn Accessibility off behind its back (what a computer or a trick app could do): self-repair must turn it back on.
+  log "  step: adb shell settings put secure "; adb shell settings put secure enabled_accessibility_services "''"; T0=$(date +%s); back=NO
+  for i in $(seq 1 45); do sleep 2; [ "$(service_on)" = yes ] && { back=OK; break; }; done
+  check L5 "Accessibility switched off: Umer OS turns it back on (took $(( $(date +%s) - T0 )) s)" "$back"
+  sleep 10
+  check L6 "after that, foodpanda (0 min) is still blocked" "$(blocked_now $FOOD)"
+  # Install a brand-new app after the lock started: must not open (InstallGuard).
+  log "  step: adb install -r dummy-apks/com."; adb install -r dummy-apks/com.example.escape.apk >/dev/null 2>&1; sleep 3
+  check L7 "new app installed after the lock: blocked" "$(blocked_now com.example.escape)"
+  # Clock trick on the lock: move the date 100 days ahead.
+  log "  step: adb shell date -s @\(( \(da"; adb shell "date -s @\$(( \$(date +%s) + 8640000 ))" >/dev/null 2>&1; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1; sleep 5
+  guard_check L8 "clock +100 days: Accessibility page still needs the password" L8-clock -a android.settings.ACCESSIBILITY_SETTINGS
+  check L8 "clock +100 days: foodpanda still blocked" "$(blocked_now $FOOD)"
+  adb shell "date -s @\$(( \$(date +%s) - 8640000 ))" >/dev/null 2>&1
+  # Another home screen app (a common way around launchers).
+  adb shell cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep -o "packageName=[^ ]*" | sort -u > "$OUT/homes.txt"
+  OTHER=$(grep -v umeros "$OUT/homes.txt" | grep -v settings | head -1 | cut -d= -f2)
+  if [ -n "$OTHER" ]; then
+    adb shell monkey -p "$OTHER" -c android.intent.category.HOME 1 >/dev/null 2>&1 || adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -p "$OTHER" >/dev/null 2>&1
+    r=$(umer_on_top "$OTHER"); shot L9-other-home; check L9 "other home screen ($OTHER) is not allowed" "$r"
+  fi
+  # Force stop (only possible with a computer, App info is locked): does protection come back?
+  log "  step: adb shell am force-stop PKG; "; adb shell am force-stop $PKG; T0=$(date +%s); back=NO
+  for i in $(seq 1 8); do sleep 15; if [ "$(blocked_now $FOOD)" = OK ]; then back=OK; break; fi; done
+  check L10 "force stop from a computer: blocking comes back (took $(( $(date +%s) - T0 )) s)" "$back"
+  crashcheck L
+fi
+adb logcat -d > "$OUT/logcat.txt"
+cat "$OUT/results.csv"
+[ $FAILED = 1 ] && touch "$OUT/FAILED"
+exit 0
