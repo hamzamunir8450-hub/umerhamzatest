@@ -1,0 +1,33 @@
+name: Build + unit tests (Umer OS)
+
+# Same checks as "Build Umer OS" in the private repo (free minutes here). Run by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Umer OS branch'
+        default: 'autotest-v262'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: hamzamunir8450-hub/Umeros
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.UMEROS_TOKEN }}
+          path: app-src
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests + release build + Play bundle
+        working-directory: app-src/UmerOS-App
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease bundleRelease
+          grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | awk -F'"' '{t+=$2;f+=$6;e+=$8} END {print "UNIT TESTS: " t " run, " f " failed, " e " errors"}'
+      - name: Remove the app copy
+        if: always()
+        run: rm -rf app-src
