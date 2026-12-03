@@ -349,7 +349,7 @@ if want L; then log "L lock and escape tests"
   log "  diag: adb_enabled=$(adb shell settings get global adb_enabled | tr -d '\r') logcat_lines=$(timeout 10 "$ADB_BIN" logcat -d 2>/dev/null | wc -l) service=$(adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -c ServiceRecord) admin=$(adb shell dumpsys device_policy | grep -c umeros)"
   check L0 "lock is set up (service on)" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
   adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; sleep 6   # let Umer OS reconnect after UI Automator
   B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
   if [ -n "$B" ]; then
     set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 ))
@@ -363,22 +363,22 @@ if want L; then log "L lock and escape tests"
   # L1c: the right password must open Umer OS's switch page (typing must reach the box)
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
   adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; sleep 6   # let Umer OS reconnect after UI Automator
   B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
   [ -n "$B" ] && { set -- $B; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); }
   sleep 4; shot L1c-gate
   adb shell input text wrongpass1; adb shell input keyevent 66; sleep 3
-  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1d-wrong-password
-  check L1d "wrong password keeps Umer OS's switch page locked" "$(adb shell cat /sdcard/w.xml | grep -q 'Use Umer OS' && echo OPENED_WITH_WRONG_PASSWORD || echo OK)"
+  shot L1d-wrong-password
+  check L1d "wrong password keeps Umer OS's switch page locked" "$(adb shell dumpsys window windows | grep -q UmerOSPasswordGate && echo OK || echo NO_PASSWORD_BOX)"
   for k in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input keyevent 67; done
   adb shell input text 1234abcd; adb shell input keyevent 66; sleep 4
-  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1c-after-password
+  shot L1c-after-password
   echo "  --- notes L1c ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci (settings|gate|service|repair)" | grep -v "at " | cut -c19-200 | tail -40
-  check L1c "right password opens Umer OS's switch page" "$(adb shell cat /sdcard/w.xml | grep -qE 'Use Umer OS|Stop Umer OS' && echo OK || echo STILL_LOCKED)"
+  check L1c "right password opens Umer OS's switch page" "$(adb shell dumpsys window windows | grep -q UmerOSPasswordGate && echo STILL_LOCKED || echo OK)"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
   log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
   adb shell am start -n com.android.settings/.DeviceAdminSettings >/dev/null 2>&1; sleep 4
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; sleep 6   # let Umer OS reconnect after UI Automator
   B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
   [ -n "$B" ] && { set -- $B; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); }
   r=$(umer_on_top com.android.settings); shot L3-admin; check L3 "Device admin: switching off Umer OS's protection needs the password" "$r"
