@@ -75,6 +75,7 @@ reset() {
   adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
   if [ -n "${CLOCK:-}" ]; then set_clock $CLOCK; fi
   adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
+  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
   local lines=()
   for kv in "$@"; do lines+=("<int name=\"min_${kv%%=*}\" value=\"${kv##*=}\" />"); done
   prefs_xml welcome '<boolean name="done" value="true" />'
@@ -308,6 +309,7 @@ if want L; then log "L lock and escape tests"
     shot L1b-umer-switch-page; check L1b "Umer OS's own on/off page needs the password" "PAGE_HIDDEN_ALREADY"
   fi
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
+  adb logcat -c
   # L1c: the right password must open Umer OS's switch page (typing must reach the box)
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
   adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
@@ -321,6 +323,7 @@ if want L; then log "L lock and escape tests"
   for k in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input keyevent 67; done
   adb shell input text 1234abcd; adb shell input keyevent 66; sleep 4
   adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1c-after-password
+  echo "  --- notes L1c ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci settings|ci gate" | grep -v "at " | cut -c19-260 | tail -25
   check L1c "right password opens Umer OS's switch page" "$(adb shell cat /sdcard/w.xml | grep -qE 'Use Umer OS|Stop Umer OS' && echo OK || echo STILL_LOCKED)"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
   log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
