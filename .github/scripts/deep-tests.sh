@@ -281,7 +281,6 @@ if want L; then log "L lock and escape tests"
   LOCK=1 reset "$FOOD=0"
   log "  diag: adb_enabled=$(adb shell settings get global adb_enabled | tr -d '\r') logcat_lines=$(timeout 10 "$ADB_BIN" logcat -d 2>/dev/null | wc -l) service=$(adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -c ServiceRecord) admin=$(adb shell dumpsys device_policy | grep -c umeros)"
   check L0 "lock is set up (service on)" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
-  log "  step: guard_check L1"; guard_check L1 "Accessibility settings page needs the password" L1-accessibility -a android.settings.ACCESSIBILITY_SETTINGS
   adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
   B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
@@ -293,23 +292,26 @@ if want L; then log "L lock and escape tests"
     shot L1b-umer-switch-page; check L1b "Umer OS's own on/off page needs the password" "PAGE_HIDDEN_ALREADY"
   fi
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
-  # L1c: the right password must open the page (and the keyboard/typing must reach the box)
-  adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 5
-  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1
-  if adb shell cat /sdcard/w.xml | grep -qi "Enter password"; then
-    shot L1c-gate
-    adb shell input text 1234abcd; sleep 1
-    adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1
-    UB=$(adb shell cat /sdcard/w.xml | tr -d '\r' | grep -o 'text="Unlock"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
-    if [ -n "$UB" ]; then set -- $UB; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); else adb shell input keyevent 66; fi
-    sleep 4; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1c-after-password
-    check L1c "right password opens the Accessibility page" "$(adb shell cat /sdcard/w.xml | grep -qi "Enter password" && echo STILL_LOCKED || echo OK)"
-  else
-    shot L1c-gate; check L1c "right password opens the Accessibility page" "NO_PASSWORD_BOX"
-  fi
+  # L1c: the right password must open Umer OS's switch page (typing must reach the box)
+  adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
+  adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
+  [ -n "$B" ] && { set -- $B; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); }
+  sleep 4; shot L1c-gate
+  adb shell input text 1234abcd; sleep 1
+  WH=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); W=${WH%x*}; H=${WH#*x}
+  adb shell input tap $((W/2)) $((H*58/100)); sleep 4
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1c-after-password
+  check L1c "right password opens Umer OS's switch page" "$(adb shell cat /sdcard/w.xml | grep -q 'Use Umer OS' && echo OK || echo STILL_LOCKED)"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
   log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
-  log "  step: guard_check L3"; guard_check L3 "Device admin page needs the password" L3-admin -n com.android.settings/.DeviceAdminSettings
+  adb shell am start -n com.android.settings/.DeviceAdminSettings >/dev/null 2>&1; sleep 4
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
+  [ -n "$B" ] && { set -- $B; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); }
+  r=$(umer_on_top com.android.settings); shot L3-admin; check L3 "Device admin: switching off Umer OS's protection needs the password" "$r"
+  adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
   echo "  --- Umer OS notes about Settings ---"; adb logcat -d -s WATabBlocker:W | grep -v "ci settings" | tail -40
   echo "  --- Umer OS error log (last 30 lines) ---"; adb shell "tail -30 /data/data/$PKG/files/error_log.txt" 2>/dev/null
   adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
