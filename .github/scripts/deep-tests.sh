@@ -293,6 +293,7 @@ if want L; then log "L lock and escape tests"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
   log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
   log "  step: guard_check L3"; guard_check L3 "Device admin page needs the password" L3-admin -n com.android.settings/.DeviceAdminSettings
+  echo "  --- Umer OS notes about Settings ---"; adb logcat -d -s WATabBlocker:W | tail -15
   echo "  --- Umer OS error log (last 30 lines) ---"; adb shell "tail -30 /data/data/$PKG/files/error_log.txt" 2>/dev/null
   adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
   echo "  --- windows on screen ---"; adb shell dumpsys window windows | grep -E "Window #|isOnScreen=true" | head -40
