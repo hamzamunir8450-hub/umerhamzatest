@@ -1,7 +1,1 @@
-L
-phone1-android14 phone4-android10
-# r7
-# r8
-# r9
-# r10
-# r11
+L E
