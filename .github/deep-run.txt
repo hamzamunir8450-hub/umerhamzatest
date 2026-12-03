@@ -1,1 +1,2 @@
-L E N SC
+L
+phone1-android14 phone4-android10
