@@ -355,7 +355,9 @@ if want S; then log "S open every Umer OS screen, look for crashes"
 fi
 if want E; then log "E more escape tricks"
   LOCK=1 reset "$FOOD=0" "$YT=0"
+  adb logcat -c
   guard_check E1 "Users / Guest page (a second user would have no Umer OS) needs the password" E1-users -a android.settings.USER_SETTINGS
+  echo "  --- notes (Users page) ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci settings|gate" | tail -12 | cut -c1-400
   r=$(time_until_closed com.android.chrome 20); shot E2-chrome
   check E2 "Chrome (other browser) is blocked" "$( [ "$r" != NOT_CLOSED ] && echo OK || echo OPENED)"
   adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=dQw4w9WgXcQ" >/dev/null 2>&1; sleep 8; shot E3-link
