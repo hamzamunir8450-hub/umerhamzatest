@@ -45,6 +45,24 @@ open() {   # fake test app, or a real one (like YouTube) through its launcher ic
 }
 calm() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; }
 
+
+# Sets the phone clock to today HH:MM (phone's own time zone).
+set_clock() {
+  local now off t
+  now=$(adb shell date +%s | tr -d '\r'); off=$(adb shell date +%z | tr -d '\r')
+  t=$(python3 -c "
+import datetime,sys
+now,off,h,m=int(sys.argv[1]),sys.argv[2],int(sys.argv[3]),int(sys.argv[4])
+tz=datetime.timezone(datetime.timedelta(hours=int(off[:3]),minutes=int(off[0]+off[3:])))
+d=datetime.datetime.fromtimestamp(now,tz).replace(hour=h,minute=m,second=0,microsecond=0)
+print(int(d.timestamp()))" "$now" "$off" "$1" "$2")
+  adb shell "date -s @$t" >/dev/null 2>&1; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1
+  log "  phone clock set to $(adb shell date +%H:%M | tr -d '\r')"
+}
+mins_now() { adb shell date +%H:%M | tr -d '\r' | awk -F: '{print $1*60+$2}'; }
+secs_to() { # seconds from now until today's minute $1
+  local n; n=$(adb shell date +%H:%M:%S | tr -d '\r' | awk -F: '{print $1*3600+$2*60+$3}'); echo $(( $1*60 - n )); }
+
 prefs_xml() { # name then lines
   local f=/tmp/$1.xml; shift
   { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>"; echo "<map>"; for l in "$@"; do echo "    $l"; done; echo "</map>"; } > "$f"
@@ -55,6 +73,7 @@ prefs_xml() { # name then lines
 reset() {
   adb shell settings put secure enabled_accessibility_services "''" >/dev/null
   adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
+  if [ -n "${CLOCK:-}" ]; then set_clock $CLOCK; fi
   adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
   local lines=()
   for kv in "$@"; do lines+=("<int name=\"min_${kv%%=*}\" value=\"${kv##*=}\" />"); done
@@ -62,6 +81,7 @@ reset() {
   prefs_xml signup '<string name="email">ci-test@umeros.invalid</string>' '<string name="method">email</string>'
   prefs_xml custom_mode "${lines[@]}"
   local files="/data/local/tmp/welcome.xml /data/local/tmp/signup.xml /data/local/tmp/custom_mode.xml"
+  if [ -n "${SCHED:-}" ]; then prefs_xml schedules "<string name=\"list\">$SCHED</string>"; files="$files /data/local/tmp/schedules.xml"; fi
   if [ "${LOCK:-0}" = 1 ]; then   # test password 1234abcd, Hard mode on
     local salt hash
     salt=$(python3 -c "import os;print(os.urandom(16).hex())")
@@ -224,6 +244,34 @@ guard_check() { # test what screenshot-name  am-start-args...
 }
 service_on() { adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -q ServiceRecord && echo yes || echo no; }
 
+
+if want N; then log "N night rest (no social, video or AI apps 12-6 AM)"
+  CLOCK="23 57" reset "$FB=30" "$FOOD=30"
+  check N1 "11:5x PM: Facebook opens before midnight" "$(stays_open $FB 15)"
+  adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1
+  e=$(secs_to 1440); record N2 "Facebook open at midnight: closes when night rest starts" "$e" "$(time_until_closed $FB $((e+120)))" 20
+  check N3 "after midnight: Facebook blocked" "$(blocked_now $FB)"
+  check N4 "after midnight: WhatsApp still works" "$(stays_open $WA 20)"
+  check N5 "after midnight: food app (not social) still works" "$(stays_open $FOOD 20)"
+  shot N-night
+  CLOCK="5 58" reset "$FB=30"
+  check N6 "5:58 AM: Facebook still blocked" "$(blocked_now $FB)"
+  w=$(secs_to 360); [ "$w" -gt 0 ] && sleep $((w+20))
+  check N7 "after 6 AM: Facebook opens again" "$(stays_open $FB 20)"
+  crashcheck N
+fi
+if want SC; then log "SC my schedules (e.g. Gym time blocks social + food)"
+  st=$(( $(mins_now) + 3 )); en=$(( st + 4 ))
+  SCHED="[{&quot;id&quot;:&quot;t1&quot;,&quot;name&quot;:&quot;Gym&quot;,&quot;days&quot;:127,&quot;start&quot;:$st,&quot;end&quot;:$en,&quot;groups&quot;:[&quot;FUN&quot;,&quot;FOOD&quot;]}]" reset "$FB=30" "$FOOD=30"
+  e=$(secs_to $st); record SC1 "Facebook open when Gym schedule starts: closes on time" "$e" "$(time_until_closed $FB $((e+120)))" 20
+  check SC2 "during Gym: Facebook blocked" "$(blocked_now $FB)"
+  check SC3 "during Gym: food app blocked" "$(blocked_now $FOOD)"
+  check SC4 "during Gym: WhatsApp still works" "$(stays_open $WA 20)"
+  shot SC-during
+  w=$(secs_to $en); [ "$w" -gt 0 ] && sleep $((w+20))
+  check SC5 "after Gym ends: Facebook opens again" "$(stays_open $FB 20)"
+  crashcheck SC
+fi
 if want L; then log "L lock and escape tests"
   LOCK=1 reset "$FOOD=0"
   log "  diag: adb_enabled=$(adb shell settings get global adb_enabled | tr -d '\r') logcat_lines=$(timeout 10 "$ADB_BIN" logcat -d 2>/dev/null | wc -l) service=$(adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -c ServiceRecord) admin=$(adb shell dumpsys device_policy | grep -c umeros)"
