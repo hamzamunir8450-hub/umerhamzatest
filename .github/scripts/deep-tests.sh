@@ -337,7 +337,9 @@ if want R; then log "R phone restart: lock and used minutes survive"
   check R1 "after restart: Umer OS protection is on by itself" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
   record R2 "after restart: foodpanda has 2 of its 3 min left" 120 "$(time_until_closed $FOOD 300)" 20
   check R3 "after restart: foodpanda blocked when used up" "$(blocked_now $FOOD)"
+  adb logcat -c
   r=$(adb shell am start -a android.settings.USER_SETTINGS >/dev/null 2>&1; umer_on_top com.android.settings); shot R4-users
+  echo "  --- notes R4 ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci (settings|gate|service)" | cut -c19-330 | tail -8
   check R4 "after restart: lock still guards the Users page" "$r"
   crashcheck R
 fi
@@ -443,7 +445,7 @@ if want E; then log "E more escape tricks"
   crashcheck E
 fi
 # Last, because moving the clock 100 days upsets the phone's log tool.
-if want L; then LOCK=1
+if want L; then LOCK=1 reset "$FOOD=0"
   # Clock trick on the lock: move the date 100 days ahead.
   log "  step: adb shell date -s @\(( \(da"; shift_clock 8640000; sleep 5
   guard_check L8 "clock +100 days: Accessibility page still needs the password" L8-clock -a android.settings.ACCESSIBILITY_SETTINGS
