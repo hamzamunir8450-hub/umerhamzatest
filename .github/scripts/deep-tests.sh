@@ -356,6 +356,10 @@ fi
 if want E; then log "E more escape tricks"
   LOCK=1 reset "$FOOD=0" "$YT=0"
   adb logcat -c
+  adb shell am start -a android.settings.USER_SETTINGS >/dev/null 2>&1
+  for t in 1 3 6; do sleep $([ $t = 1 ] && echo 1 || echo 2); shot E1-t$t; echo "  [E1 t=$t] $(adb shell dumpsys window windows | grep -E 'Window\{' | grep -iE 'umeros|AccessibilityOverlay|password' | tr -d '\r' | head -3)"; done
+  adb logcat -d | grep -iE "WindowManager.*(umeros|Accessib)|BadToken|WATabBlocker.*gate" | tail -10 | cut -c1-250
+  adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
   guard_check E1 "Users / Guest page (a second user would have no Umer OS) needs the password" E1-users -a android.settings.USER_SETTINGS
   echo "  --- notes (Users page) ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci settings|gate" | tail -12 | cut -c1-400
   r=$(time_until_closed com.android.chrome 20); shot E2-chrome

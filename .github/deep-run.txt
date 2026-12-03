@@ -1,2 +1,2 @@
 E
-phone1-android14 phone3-android13 phone4-android10
+phone1-android14 phone2-android12 phone6-android15
