@@ -282,7 +282,7 @@ fi
 
 if want B; then log "B Umer OS browser: blocked sites and safe search"
   PMODE=RULES reset
-  ub() { adb shell am start -W -a android.intent.action.VIEW -d "$1" -n $PKG/com.selfblock.whatsappblocker.SafeBrowserActivity >/dev/null 2>&1; sleep 5
+  ub() { adb shell am start -W -a android.intent.action.VIEW -d "$1" -n $PKG/com.selfblock.whatsappblocker.SafeBrowserActivity >/dev/null 2>&1; sleep 1; shot "B-early-$(echo "$1" | tr -c 'a-z0-9' '_' | cut -c9-30)"; sleep 4
          adb shell uiautomator dump /sdcard/b.xml >/dev/null 2>&1; adb shell cat /sdcard/b.xml | tr -d '\r'; }
   for site in https://www.instagram.com/ https://www.youtube.com/ https://www.tiktok.com/ https://www.pornhub.com/ https://m.facebook.com/; do
     x=$(ub "$site"); n=$(echo "$site" | sed 's#https://##; s#/##g'); shot "B-$n"
