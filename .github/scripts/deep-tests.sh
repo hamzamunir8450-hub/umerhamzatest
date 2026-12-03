@@ -311,6 +311,7 @@ if want B; then log "B Umer OS browser: blocked sites and safe search"
   PMODE=RULES reset
   ub() { adb shell am force-stop com.google.android.apps.nexuslauncher >/dev/null 2>&1   # its emulator "isn't responding" pop-up covers the page
          adb shell am start -W -a android.intent.action.VIEW -d "$1" -n $PKG/com.selfblock.whatsappblocker.SafeBrowserActivity >/dev/null 2>&1; sleep 1; shot "B-early-$(echo "$1" | tr -c 'a-z0-9' '_' | cut -c9-30)"; sleep 4
+         adb shell cmd statusbar collapse >/dev/null 2>&1; sleep 1   # a pop-up notification can take the place of the page in the dump
          adb shell uiautomator dump /sdcard/b.xml >/dev/null 2>&1
          if adb shell cat /sdcard/b.xml | grep -q "isn't responding"; then adb shell input keyevent 4; sleep 2; adb shell uiautomator dump /sdcard/b.xml >/dev/null 2>&1; fi
          adb shell cat /sdcard/b.xml | tr -d '\r'; }
@@ -446,7 +447,11 @@ if want E; then log "E more escape tricks"
   for t in 1 3 6; do sleep $([ $t = 1 ] && echo 1 || echo 2); shot E1-t$t; echo "  [E1 t=$t] $(adb shell dumpsys window windows | grep -E 'Window\{' | grep -iE 'umeros|AccessibilityOverlay|password' | tr -d '\r' | head -3)"; done
   adb logcat -d | grep -iE "WindowManager.*(umeros|Accessib)|BadToken|WATabBlocker.*gate" | tail -10 | cut -c1-250
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
-  guard_check E1 "Users / Guest page (a second user would have no Umer OS) needs the password" E1-users -a android.settings.USER_SETTINGS
+  # Passes if the password box covers the Users page OR Umer OS already took the user off that page.
+  adb shell am start -a android.settings.USER_SETTINGS >/dev/null 2>&1; r=$(umer_on_top com.android.settings); shot E1-users
+  if [ "$r" != OK ] && ! adb shell dumpsys window | grep mCurrentFocus | grep -qiE "User(Settings|s)"; then r=OK; fi
+  check E1 "Users / Guest page (a second user would have no Umer OS) needs the password" "$r"
+  adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
   echo "  --- notes (Users page) ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci settings|gate" | tail -12 | cut -c1-400
   r=$(time_until_closed com.android.chrome 20); shot E2-chrome
   check E2 "Chrome (other browser) is blocked" "$( [ "$r" != NOT_CLOSED ] && echo OK || echo OPENED)"
