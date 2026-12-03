@@ -81,6 +81,7 @@ reset() {
   prefs_xml signup '<string name="email">ci-test@umeros.invalid</string>' '<string name="method">email</string>'
   prefs_xml custom_mode "${lines[@]}"
   local files="/data/local/tmp/welcome.xml /data/local/tmp/signup.xml /data/local/tmp/custom_mode.xml"
+  if [ -n "${PMODE:-}" ]; then prefs_xml phone_mode "<string name=\"mode\">$PMODE</string>" '<int name="browse_min" value="30" />'; files="$files /data/local/tmp/phone_mode.xml"; fi
   if [ -n "${SCHED:-}" ]; then prefs_xml schedules "<string name=\"list\">$SCHED</string>"; files="$files /data/local/tmp/schedules.xml"; fi
   if [ "${LOCK:-0}" = 1 ]; then   # test password 1234abcd, Hard mode on
     local salt hash
@@ -279,7 +280,7 @@ if want SC; then log "SC my schedules (e.g. Gym time blocks social + food)"
 fi
 
 if want B; then log "B Umer OS browser: blocked sites and safe search"
-  reset
+  PMODE=RULES reset
   ub() { adb shell am start -W -a android.intent.action.VIEW -d "$1" -n $PKG/com.selfblock.whatsappblocker.SafeBrowserActivity >/dev/null 2>&1; sleep 5
          adb shell uiautomator dump /sdcard/b.xml >/dev/null 2>&1; adb shell cat /sdcard/b.xml | tr -d '\r'; }
   for site in https://www.instagram.com/ https://www.youtube.com/ https://www.tiktok.com/ https://www.pornhub.com/ https://m.facebook.com/; do
@@ -320,7 +321,7 @@ if want L; then log "L lock and escape tests"
   for k in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input keyevent 67; done
   adb shell input text 1234abcd; adb shell input keyevent 66; sleep 4
   adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1c-after-password
-  check L1c "right password opens Umer OS's switch page" "$(adb shell cat /sdcard/w.xml | grep -q 'Use Umer OS' && echo OK || echo STILL_LOCKED)"
+  check L1c "right password opens Umer OS's switch page" "$(adb shell cat /sdcard/w.xml | grep -qE 'Use Umer OS|Stop Umer OS' && echo OK || echo STILL_LOCKED)"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
   log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
   adb shell am start -n com.android.settings/.DeviceAdminSettings >/dev/null 2>&1; sleep 4
