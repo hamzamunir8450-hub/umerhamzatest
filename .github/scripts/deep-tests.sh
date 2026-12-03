@@ -331,10 +331,14 @@ if want R; then log "R phone restart: lock and used minutes survive"
   LOCK=1 reset "$FOOD=3"
   stays_open $FOOD 60 >/dev/null
   adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1; sleep 20   # let Umer OS save the minute
+  echo "  [before restart] $(adb shell cat /data/data/$PKG/shared_prefs/app_usage.xml | tr -d '\r\n' | cut -c1-300)"
+  echo "  [before restart] $(adb shell cat /data/data/$PKG/shared_prefs/trusted_clock.xml | tr -d '\r\n' | cut -c1-300) tz=$(adb shell getprop persist.sys.timezone)"
   adb reboot; sleep 20; adb wait-for-device
   for i in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
   adb root >/dev/null 2>&1; sleep 5; adb wait-for-device
   adb shell input keyevent 82; adb shell wm dismiss-keyguard; sleep 30
+  echo "  [after restart] $(adb shell cat /data/data/$PKG/shared_prefs/app_usage.xml | tr -d '\r\n' | cut -c1-300)"
+  echo "  [after restart] $(adb shell cat /data/data/$PKG/shared_prefs/trusted_clock.xml | tr -d '\r\n' | cut -c1-300) tz=$(adb shell getprop persist.sys.timezone) date=$(adb shell date)"
   check R1 "after restart: Umer OS protection is on by itself" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
   record R2 "after restart: foodpanda has 2 of its 3 min left" 120 "$(time_until_closed $FOOD 300)" 20
   check R3 "after restart: foodpanda blocked when used up" "$(blocked_now $FOOD)"
