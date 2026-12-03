@@ -323,7 +323,7 @@ if want L; then log "L lock and escape tests"
   for k in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input keyevent 67; done
   adb shell input text 1234abcd; adb shell input keyevent 66; sleep 4
   adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1c-after-password
-  echo "  --- notes L1c ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci settings|ci gate" | grep -v "at " | cut -c19-260 | tail -25
+  echo "  --- notes L1c ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci (settings|gate|service|repair)" | grep -v "at " | cut -c19-200 | tail -40
   check L1c "right password opens Umer OS's switch page" "$(adb shell cat /sdcard/w.xml | grep -qE 'Use Umer OS|Stop Umer OS' && echo OK || echo STILL_LOCKED)"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
   log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
