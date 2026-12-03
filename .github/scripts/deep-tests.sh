@@ -258,8 +258,9 @@ umer_on_top() {   # OK if Umer OS covered the screen (password box / block page)
     sleep 1
     f=$(adb shell dumpsys window | grep -E -m1 "mCurrentFocus" | tr -d '\r')
     if echo "$f" | grep -q "com.umeros.app"; then echo OK; return; fi
-    adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1
-    if adb shell cat /sdcard/w.xml 2>/dev/null | grep -qiE "Enter password|password to"; then echo OK; return; fi
+    # The password box window is named UmerOSPasswordGate. (No UI Automator here: it restarts
+    # every accessibility service, Umer OS included, which removed the password box.)
+    if adb shell dumpsys window windows | grep -q "UmerOSPasswordGate"; then echo OK; return; fi
     if adb shell dumpsys window windows | tr -d '\r' | awk '/Window\{/{w=$0} /isOnScreen=true|isVisible=true/{print w}' | grep -q "com.umeros.app"; then echo OK; return; fi
     local tp; tp=$(top); [ -z "$tp" ] && continue
     if ! echo "$tp" | grep -q "$1"; then echo OK; return; fi
