@@ -6,7 +6,10 @@ on:
     inputs:
       ref:
         description: 'Umer OS branch'
-        default: 'autotest-v262'
+        default: 'brain-back-v247'
+
+permissions:
+  contents: write   # only to put the test APK in a DRAFT release (drafts are visible to the owner only)
 
 jobs:
   build:
@@ -28,6 +31,18 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease bundleRelease
           grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | awk -F'"' '{t+=$2;f+=$6;e+=$8} END {print "UNIT TESTS: " t " run, " f " failed, " e " errors"}'
+      - name: Test APK into a private draft release
+        working-directory: app-src/UmerOS-App
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -m1 versionName app/build.gradle | grep -o '"[^"]*"' | tr -d '"')
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/UmerOS-v$V-test.apk"
+          TAG="test-v$V"
+          gh release delete "$TAG" -R ${{ github.repository }} -y --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" -R ${{ github.repository }} --draft --title "Umer OS v$V test copy (private draft)" \
+            --notes "Test copy built from ${{ inputs.ref }}. Not the Play Store copy (that one is signed on the owner's PC)." \
+            "$RUNNER_TEMP/UmerOS-v$V-test.apk"
       - name: Remove the app copy
         if: always()
         run: rm -rf app-src

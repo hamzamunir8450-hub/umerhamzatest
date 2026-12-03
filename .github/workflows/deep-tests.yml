@@ -12,7 +12,7 @@ on:
     inputs:
       ref:
         description: 'Umer OS branch to test'
-        default: 'autotest-v262'
+        default: 'brain-back-v247'
       only:
         description: 'Tests to run (blank = deep-run.txt)'
         default: ''
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hamzamunir8450-hub/Umeros
-          ref: ${{ inputs.ref || 'autotest-v262' }}
+          ref: ${{ inputs.ref || 'brain-back-v247' }}
           token: ${{ secrets.UMEROS_TOKEN }}
           path: app-src
       - uses: actions/setup-java@v4
