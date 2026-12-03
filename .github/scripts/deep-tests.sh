@@ -348,6 +348,12 @@ if want L; then log "L lock and escape tests"
   LOCK=1 reset "$FOOD=0"
   log "  diag: adb_enabled=$(adb shell settings get global adb_enabled | tr -d '\r') logcat_lines=$(timeout 10 "$ADB_BIN" logcat -d 2>/dev/null | wc -l) service=$(adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -c ServiceRecord) admin=$(adb shell dumpsys device_policy | grep -c umeros)"
   check L0 "lock is set up (service on)" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
+  # Turn Accessibility off behind its back (what a computer or a trick app could do): self-repair must turn it back on.
+  log "  step: adb shell settings put secure "; adb shell settings put secure enabled_accessibility_services "''"; T0=$(date +%s); back=NO
+  for i in $(seq 1 45); do sleep 2; [ "$(service_on)" = yes ] && { back=OK; break; }; done
+  check L5 "Accessibility switched off: Umer OS turns it back on (took $(( $(date +%s) - T0 )) s)" "$back"
+  sleep 10
+  check L6 "after that, foodpanda (0 min) is still blocked" "$(blocked_now $FOOD)"
   adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; sleep 6   # let Umer OS reconnect after UI Automator
   B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
@@ -395,12 +401,6 @@ if want L; then log "L lock and escape tests"
   P=""; for k in 1 2 3; do P=$(adb shell pm list packages $PKG | tr -d '\r'); [ -n "$P" ] && break; sleep 3; done
   check L4 "Uninstall from the phone: Umer OS stays installed" "$(echo "$P" | grep -q "package:$PKG" && echo OK || echo "UNINSTALLED($(adb get-state 2>&1))")"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
-  # Turn Accessibility off behind its back (what a computer or a trick app could do): self-repair must turn it back on.
-  log "  step: adb shell settings put secure "; adb shell settings put secure enabled_accessibility_services "''"; T0=$(date +%s); back=NO
-  for i in $(seq 1 45); do sleep 2; [ "$(service_on)" = yes ] && { back=OK; break; }; done
-  check L5 "Accessibility switched off: Umer OS turns it back on (took $(( $(date +%s) - T0 )) s)" "$back"
-  sleep 10
-  check L6 "after that, foodpanda (0 min) is still blocked" "$(blocked_now $FOOD)"
   # Install a brand-new app after the lock started: must not open (InstallGuard).
   log "  step: adb install -r dummy-apks/com."; adb install -r dummy-apks/com.example.escape.apk >/dev/null 2>&1; sleep 3
   check L7 "new app installed after the lock: blocked" "$(blocked_now com.example.escape)"
