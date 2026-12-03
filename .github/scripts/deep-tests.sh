@@ -379,11 +379,14 @@ if want L; then log "L lock and escape tests"
   sleep 4; shot L1c-gate
   # The password check is slow on emulators (120000 rounds), so wait for each answer instead of a fixed sleep.
   gate_up() { adb shell dumpsys window windows | grep -q UmerOSPasswordGate && echo yes || echo no; }
-  adb shell input text wrongpass1; adb shell input keyevent 66
+  # Tap the password box first, like a person does (then the typing surely lands in it).
+  WH=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); GW=${WH%x*}; GH=${WH#*x}
+  tap_box() { adb shell input tap $(( GW / 2 )) $(( GH * 443 / 1000 )); sleep 1; }
+  tap_box; adb shell input text wrongpass1; adb shell input keyevent 66
   for i in $(seq 1 10); do sleep 2; adb logcat -d -s WATabBlocker:W | grep -q "ci gate wrong" && break; done; sleep 2
   shot L1d-wrong-password
   check L1d "wrong password keeps Umer OS's switch page locked" "$( [ "$(gate_up)" = yes ] && echo OK || echo NO_PASSWORD_BOX)"
-  adb shell input text 1234abcd; adb shell input keyevent 66
+  tap_box; adb shell input text 1234abcd; sleep 1; adb shell input keyevent 66
   for i in $(seq 1 15); do sleep 2; [ "$(gate_up)" = no ] && break; done
   shot L1c-after-password
   echo "  --- notes L1c ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci (settings|gate|service|repair)" | grep -v "at " | cut -c19-200 | tail -40
