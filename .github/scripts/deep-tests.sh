@@ -279,7 +279,7 @@ if want N; then log "N night rest (no social, video or AI apps 12-6 AM)"
   crashcheck N
 fi
 if want SC; then log "SC my schedules (e.g. Gym time blocks social + food)"
-  st=$(( $(mins_now) + 3 )); en=$(( st + 4 ))
+  st=$(( 12*60 + 3 )); en=$(( st + 4 ))   # reset sets the phone clock to 12:00
   SCHED="[{&quot;id&quot;:&quot;t1&quot;,&quot;name&quot;:&quot;Gym&quot;,&quot;days&quot;:127,&quot;start&quot;:$st,&quot;end&quot;:$en,&quot;groups&quot;:[&quot;FUN&quot;,&quot;FOOD&quot;]}]" reset "$FB=30" "$FOOD=30"
   e=$(secs_to $st); record SC1 "Facebook open when Gym schedule starts: closes on time" "$e" "$(time_until_closed $FB $((e+120)))" 20
   check SC2 "during Gym: Facebook blocked" "$(blocked_now $FB)"
