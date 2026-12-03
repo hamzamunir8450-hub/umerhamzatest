@@ -277,6 +277,21 @@ if want SC; then log "SC my schedules (e.g. Gym time blocks social + food)"
   check SC5 "after Gym ends: Facebook opens again" "$(stays_open $FB 20)"
   crashcheck SC
 fi
+
+if want B; then log "B Umer OS browser: blocked sites and safe search"
+  reset
+  ub() { adb shell am start -W -a android.intent.action.VIEW -d "$1" -n $PKG/com.selfblock.whatsappblocker.SafeBrowserActivity >/dev/null 2>&1; sleep 5
+         adb shell uiautomator dump /sdcard/b.xml >/dev/null 2>&1; adb shell cat /sdcard/b.xml | tr -d '\r'; }
+  for site in https://www.instagram.com/ https://www.youtube.com/ https://www.tiktok.com/ https://www.pornhub.com/ https://m.facebook.com/; do
+    x=$(ub "$site"); n=$(echo "$site" | sed 's#https://##; s#/##g'); shot "B-$n"
+    check B "Umer OS browser blocks $n" "$(echo "$x" | grep -q "This site is blocked" && echo OK || echo NOT_BLOCKED)"
+  done
+  x=$(ub "https://en.wikipedia.org/wiki/Focus"); shot B-wikipedia
+  check B "Umer OS browser allows wikipedia.org" "$(echo "$x" | grep -q "This site is blocked" && echo WRONGLY_BLOCKED || echo OK)"
+  x=$(ub "https://www.google.com/search?q=test"); shot B-google
+  check B "Google search forced to SafeSearch" "$(echo "$x" | grep -q "safe=active" && echo OK || echo NO_SAFESEARCH)"
+  crashcheck B
+fi
 if want L; then log "L lock and escape tests"
   LOCK=1 reset "$FOOD=0"
   log "  diag: adb_enabled=$(adb shell settings get global adb_enabled | tr -d '\r') logcat_lines=$(timeout 10 "$ADB_BIN" logcat -d 2>/dev/null | wc -l) service=$(adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -c ServiceRecord) admin=$(adb shell dumpsys device_policy | grep -c umeros)"
@@ -299,9 +314,11 @@ if want L; then log "L lock and escape tests"
   B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
   [ -n "$B" ] && { set -- $B; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); }
   sleep 4; shot L1c-gate
-  adb shell input text 1234abcd; sleep 1
-  WH=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); W=${WH%x*}; H=${WH#*x}
-  adb shell input tap $((W/2)) $((H*58/100)); sleep 4
+  adb shell input text wrongpass1; adb shell input keyevent 66; sleep 3
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1d-wrong-password
+  check L1d "wrong password keeps Umer OS's switch page locked" "$(adb shell cat /sdcard/w.xml | grep -q 'Use Umer OS' && echo OPENED_WITH_WRONG_PASSWORD || echo OK)"
+  for k in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input keyevent 67; done
+  adb shell input text 1234abcd; adb shell input keyevent 66; sleep 4
   adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; shot L1c-after-password
   check L1c "right password opens Umer OS's switch page" "$(adb shell cat /sdcard/w.xml | grep -q 'Use Umer OS' && echo OK || echo STILL_LOCKED)"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 3
