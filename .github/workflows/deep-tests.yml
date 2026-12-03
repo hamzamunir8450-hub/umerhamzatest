@@ -13,6 +13,12 @@ on:
       ref:
         description: 'Umer OS branch to test'
         default: 'autotest-v262'
+      only:
+        description: 'Tests to run (blank = deep-run.txt)'
+        default: ''
+      phones:
+        description: 'Phones to use (blank = all)'
+        default: ''
 
 permissions:
   contents: write
@@ -64,6 +70,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           PHONE: ${{ matrix.name }}
+          ONLY: ${{ inputs.only }}
+          ONLY_PHONES: ${{ inputs.phones }}
           APK: ${{ runner.temp }}/umeros.apk
         with:
           api-level: ${{ matrix.api }}
