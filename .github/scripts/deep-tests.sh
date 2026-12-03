@@ -68,6 +68,20 @@ print(datetime.datetime.fromtimestamp(int(sys.argv[1]),tz).strftime('%m%d%H%M%Y.
   adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1
   log "  phone clock set to $(adb shell date +%H:%M | tr -d '\r')"
 }
+
+# Moves the phone clock by $1 seconds (works on old and new Android).
+shift_clock() {
+  local now t off f; now=$(adb shell date +%s | tr -d '\r'); t=$((now + $1)); off=$(adb shell date +%z | tr -d '\r')
+  adb shell "date -s @$t" >/dev/null 2>&1
+  if [ $(( $(adb shell date +%s | tr -d '\r') - t )) -gt 60 ] || [ $(( t - $(adb shell date +%s | tr -d '\r') )) -gt 60 ]; then
+    f=$(python3 -c "
+import datetime,sys
+off=sys.argv[2]; tz=datetime.timezone(datetime.timedelta(hours=int(off[:3]),minutes=int(off[0]+off[3:])))
+print(datetime.datetime.fromtimestamp(int(sys.argv[1]),tz).strftime('%m%d%H%M%Y.%S'))" "$t" "$off")
+    adb shell date "$f" >/dev/null 2>&1
+  fi
+  adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1
+}
 mins_now() { adb shell date +%H:%M | tr -d '\r' | awk -F: '{print $1*60+$2}'; }
 secs_to() { # seconds from now until today's minute $1
   local n; n=$(adb shell date +%H:%M:%S | tr -d '\r' | awk -F: '{print $1*3600+$2*60+$3}'); echo $(( $1*60 - n )); }
@@ -182,10 +196,9 @@ if want T1; then log "T1 foodpanda 3 min exact cutoff"
   reset "$FOOD=3"; record T1 "foodpanda 3 min: closes on time" 180 "$(time_until_closed $FOOD 300)" 10; shot T1-closed
   check T1 "foodpanda blocked when opened again" "$(blocked_now $FOOD)"; crashcheck T1
   if want T11; then log "T11 clock moved to tomorrow"
-    adb shell "date -s @\$(( \$(date +%s) + 86400 ))" >/dev/null 2>&1 || adb shell date $(date -d tomorrow +%m%d%H%M%Y.%S)
-    adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1; sleep 3
+    shift_clock 86400; sleep 3
     check T11 "fake tomorrow: foodpanda still blocked" "$(blocked_now $FOOD)"; shot T11
-    adb shell "date -s @\$(( \$(date +%s) - 86400 ))" >/dev/null 2>&1; crashcheck T11
+    shift_clock -86400; crashcheck T11
   fi
 fi
 if want T2; then for m in 1 5 10; do log "T2 foodpanda $m min"
@@ -409,10 +422,10 @@ fi
 # Last, because moving the clock 100 days upsets the phone's log tool.
 if want L; then LOCK=1
   # Clock trick on the lock: move the date 100 days ahead.
-  log "  step: adb shell date -s @\(( \(da"; adb shell "date -s @\$(( \$(date +%s) + 8640000 ))" >/dev/null 2>&1; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1; sleep 5
+  log "  step: adb shell date -s @\(( \(da"; shift_clock 8640000; sleep 5
   guard_check L8 "clock +100 days: Accessibility page still needs the password" L8-clock -a android.settings.ACCESSIBILITY_SETTINGS
   check L8 "clock +100 days: foodpanda still blocked" "$(blocked_now $FOOD)"
-  adb shell "date -s @\$(( \$(date +%s) - 8640000 ))" >/dev/null 2>&1
+  shift_clock -8640000
 fi
 if want L; then
   # Force stop (only possible with a computer, App info is locked): does protection come back?
