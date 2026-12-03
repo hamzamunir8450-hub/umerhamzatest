@@ -293,7 +293,12 @@ if want L; then log "L lock and escape tests"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
   log "  step: guard_check L2"; guard_check L2 "Umer OS App info (Force stop / Clear storage) needs the password" L2-appinfo -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG
   log "  step: guard_check L3"; guard_check L3 "Device admin page needs the password" L3-admin -n com.android.settings/.DeviceAdminSettings
-  log "  step: adb shell am start -a android."; adb shell am start -a android.intent.action.DELETE -d package:$PKG >/dev/null 2>&1; sleep 5; shot L4-uninstall
+  echo "  --- Umer OS error log (last 30 lines) ---"; adb shell "tail -30 /data/data/$PKG/files/error_log.txt" 2>/dev/null
+  adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
+  echo "  --- windows on screen ---"; adb shell dumpsys window windows | grep -E "Window #|isOnScreen=true" | head -40
+  echo "  --- accessibility ---"; adb shell dumpsys accessibility | grep -iE "umeros|whatsappblocker" | head -10
+  adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
+  log "  step: uninstall"; adb shell am start -a android.intent.action.DELETE -d package:$PKG >/dev/null 2>&1; sleep 5; shot L4-uninstall
   adb shell input keyevent 66; sleep 3
   shot L4b-after-ok
   P=""; for k in 1 2 3; do P=$(adb shell pm list packages $PKG | tr -d '\r'); [ -n "$P" ] && break; sleep 3; done
@@ -315,9 +320,7 @@ if want L; then log "L lock and escape tests"
     adb shell monkey -p "$OTHER" -c android.intent.category.HOME 1 >/dev/null 2>&1 || adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -p "$OTHER" >/dev/null 2>&1
     r=$(umer_on_top "$OTHER"); shot L9-other-home; check L9 "other home screen ($OTHER) is not allowed" "$r"
   fi
-  # Force stop (only possible with a computer, App info is locked): does protection come back?
-  log "  step: adb shell am force-stop PKG; "; adb shell am force-stop $PKG; T0=$(date +%s); back=NO
-  for i in $(seq 1 8); do sleep 15; if [ "$(blocked_now $FOOD)" = OK ]; then back=OK; break; fi; done
+fi; done
   check L10 "force stop from a computer: blocking comes back (took $(( $(date +%s) - T0 )) s)" "$back"
 fi
 
@@ -355,6 +358,10 @@ if want L; then LOCK=1
   check L8 "clock +100 days: foodpanda still blocked" "$(blocked_now $FOOD)"
   adb shell "date -s @\$(( \$(date +%s) - 8640000 ))" >/dev/null 2>&1
 fi
+if want L; then
+  # Force stop (only possible with a computer, App info is locked): does protection come back?
+  log "  step: adb shell am force-stop PKG; "; adb shell am force-stop $PKG; T0=$(date +%s); back=NO
+  for i in $(seq 1 8); do sleep 15; if [ "$(blocked_now $FOOD)" = OK ]; then back=OK; break; fi
 adb logcat -d > "$OUT/logcat.txt"
 cat "$OUT/results.csv"
 [ $FAILED = 1 ] && touch "$OUT/FAILED"
