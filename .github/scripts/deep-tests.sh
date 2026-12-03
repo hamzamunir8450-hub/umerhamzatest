@@ -73,7 +73,9 @@ prefs_xml() { # name then lines
 reset() {
   adb shell settings put secure enabled_accessibility_services "''" >/dev/null
   adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
-  if [ -n "${CLOCK:-}" ]; then set_clock $CLOCK; fi
+  # Daytime unless a test asks for a time (night rest blocks social apps 12-6 AM, and the
+  # test computers run on UTC, which can be night).
+  if [ -n "${CLOCK:-}" ]; then set_clock $CLOCK; else set_clock 12 00; fi
   adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
   local lines=()
