@@ -318,6 +318,29 @@ if want B; then log "B Umer OS browser: blocked sites and safe search"
   check B "Google search forced to SafeSearch" "$(echo "$x" | grep -q "safe=active" && echo OK || echo NO_SAFESEARCH)"
   crashcheck B
 fi
+
+if want K; then log "K Android kills Umer OS (low memory): protection comes back"
+  reset "$FOOD=0"
+  P=$(adb shell pidof $PKG | tr -d '\r'); adb shell kill -9 $P; T0=$(date +%s); back=NO
+  for i in $(seq 1 12); do sleep 5; [ "$(blocked_now $FOOD)" = OK ] && { back=OK; break; }; done
+  check K1 "Umer OS killed by Android: blocking back (took $(( $(date +%s) - T0 )) s)" "$back"
+  crashcheck K
+fi
+if want R; then log "R phone restart: lock and used minutes survive"
+  LOCK=1 reset "$FOOD=3"
+  stays_open $FOOD 60 >/dev/null
+  adb shell am start -W -n com.android.settings/.Settings >/dev/null 2>&1; sleep 20   # let Umer OS save the minute
+  adb reboot; sleep 20; adb wait-for-device
+  for i in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+  adb root >/dev/null 2>&1; sleep 5; adb wait-for-device
+  adb shell input keyevent 82; adb shell wm dismiss-keyguard; sleep 30
+  check R1 "after restart: Umer OS protection is on by itself" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
+  record R2 "after restart: foodpanda has 2 of its 3 min left" 120 "$(time_until_closed $FOOD 300)" 20
+  check R3 "after restart: foodpanda blocked when used up" "$(blocked_now $FOOD)"
+  r=$(adb shell am start -a android.settings.USER_SETTINGS >/dev/null 2>&1; umer_on_top com.android.settings); shot R4-users
+  check R4 "after restart: lock still guards the Users page" "$r"
+  crashcheck R
+fi
 if want L; then log "L lock and escape tests"
   LOCK=1 reset "$FOOD=0"
   log "  diag: adb_enabled=$(adb shell settings get global adb_enabled | tr -d '\r') logcat_lines=$(timeout 10 "$ADB_BIN" logcat -d 2>/dev/null | wc -l) service=$(adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -c ServiceRecord) admin=$(adb shell dumpsys device_policy | grep -c umeros)"
