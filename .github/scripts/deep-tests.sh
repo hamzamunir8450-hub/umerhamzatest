@@ -320,8 +320,6 @@ if want L; then log "L lock and escape tests"
     adb shell monkey -p "$OTHER" -c android.intent.category.HOME 1 >/dev/null 2>&1 || adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -p "$OTHER" >/dev/null 2>&1
     r=$(umer_on_top "$OTHER"); shot L9-other-home; check L9 "other home screen ($OTHER) is not allowed" "$r"
   fi
-fi; done
-  check L10 "force stop from a computer: blocking comes back (took $(( $(date +%s) - T0 )) s)" "$back"
 fi
 
 if want S; then log "S open every Umer OS screen, look for crashes"
@@ -361,7 +359,9 @@ fi
 if want L; then
   # Force stop (only possible with a computer, App info is locked): does protection come back?
   log "  step: adb shell am force-stop PKG; "; adb shell am force-stop $PKG; T0=$(date +%s); back=NO
-  for i in $(seq 1 8); do sleep 15; if [ "$(blocked_now $FOOD)" = OK ]; then back=OK; break; fi
+  for i in $(seq 1 8); do sleep 15; if [ "$(blocked_now $FOOD)" = OK ]; then back=OK; break; fi; done
+  check L10 "force stop from a computer: blocking comes back (took $(( $(date +%s) - T0 )) s)" "$back"
+fi
 adb logcat -d > "$OUT/logcat.txt"
 cat "$OUT/results.csv"
 [ $FAILED = 1 ] && touch "$OUT/FAILED"
