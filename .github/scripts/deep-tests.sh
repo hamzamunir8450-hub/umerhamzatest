@@ -22,7 +22,7 @@ echo "test,what,expected_s,actual_s,diff_s,result" > "$OUT/results.csv"
 FAILED=0
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 ADB_BIN=$(command -v adb)
-adb() { timeout 90 "$ADB_BIN" "$@"; local r=$?; [ $r = 124 ] && echo "  (adb timed out: $*)" >&2; return $r; }
+adb() { local t=30; [ "$1" = install ] && t=120; [ "$1" = wait-for-device ] && t=120; timeout $t "$ADB_BIN" "$@"; local r=$?; [ $r = 124 ] && echo "  (adb timed out: $*)" >&2; return $r; }
 
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
 ls -la "$APK"; adb install -r "$APK" || { echo "INSTALL FAILED ($APK)"; touch "$OUT/FAILED"; exit 0; }
@@ -135,7 +135,7 @@ check() { # test what OK-or-other
   echo "$1,$2,,$3,,$r" >> "$OUT/results.csv"; log "$1 | $2 | $3 | $r"
 }
 blocked_now() { local s; s=$(time_until_closed "$1" 20); [ "$s" != NOT_CLOSED ] && [ "$s" -le 10 ] && echo OK || echo "OPENED($s)"; }
-crashcheck() { if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q "$PKG"; then adb logcat -d | grep -A40 "FATAL EXCEPTION" > "$OUT/crash-$1.txt"; check "$1" "Umer OS did not crash" CRASHED; fi; adb logcat -c; }
+crashcheck() { if timeout 15 "$ADB_BIN" logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q "$PKG"; then timeout 15 "$ADB_BIN" logcat -d | grep -A40 "FATAL EXCEPTION" > "$OUT/crash-$1.txt"; check "$1" "Umer OS did not crash" CRASHED; fi; adb logcat -c; }
 want() { [[ "$TESTS" == *" $1 "* ]]; }
 adb logcat -c
 # Warm-up: the first start after install is sometimes slow on the emulator.
@@ -222,10 +222,11 @@ guard_check() { # test what screenshot-name  am-start-args...
   check "$t" "$w" "$r"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
 }
-service_on() { adb shell settings get secure enabled_accessibility_services | grep -q WhatsAppTabBlockerService && echo yes || echo no; }
+service_on() { adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -q ServiceRecord && echo yes || echo no; }
 
 if want L; then log "L lock and escape tests"
   LOCK=1 reset "$FOOD=0"
+  log "  diag: adb_enabled=$(adb shell settings get global adb_enabled | tr -d '\r') logcat_lines=$(timeout 10 "$ADB_BIN" logcat -d 2>/dev/null | wc -l) service=$(adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -c ServiceRecord) admin=$(adb shell dumpsys device_policy | grep -c umeros)"
   check L0 "lock is set up (service on)" "$( [ "$(service_on)" = yes ] && echo OK || echo SERVICE_OFF)"
   log "  step: guard_check L1"; guard_check L1 "Accessibility settings page needs the password" L1-accessibility -a android.settings.ACCESSIBILITY_SETTINGS
   adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null 2>&1; sleep 4
@@ -243,7 +244,9 @@ if want L; then log "L lock and escape tests"
   log "  step: guard_check L3"; guard_check L3 "Device admin page needs the password" L3-admin -n com.android.settings/.DeviceAdminSettings
   log "  step: adb shell am start -a android."; adb shell am start -a android.intent.action.DELETE -d package:$PKG >/dev/null 2>&1; sleep 5; shot L4-uninstall
   adb shell input keyevent 66; sleep 3
-  check L4 "Uninstall from the phone: Umer OS stays installed" "$(adb shell pm path $PKG | grep -q package: && echo OK || echo UNINSTALLED)"
+  shot L4b-after-ok
+  P=""; for k in 1 2 3; do P=$(adb shell pm list packages $PKG | tr -d '\r'); [ -n "$P" ] && break; sleep 3; done
+  check L4 "Uninstall from the phone: Umer OS stays installed" "$(echo "$P" | grep -q "package:$PKG" && echo OK || echo "UNINSTALLED($(adb get-state 2>&1))")"
   adb shell am start -W -n com.umeros.app/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1; sleep 2
   # Turn Accessibility off behind its back (what a computer or a trick app could do): self-repair must turn it back on.
   log "  step: adb shell settings put secure "; adb shell settings put secure enabled_accessibility_services "''"; T0=$(date +%s); back=NO
