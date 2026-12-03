@@ -453,9 +453,9 @@ if want E; then log "E more escape tricks"
   adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=dQw4w9WgXcQ" >/dev/null 2>&1; sleep 8; shot E3-link
   check E3 "YouTube link from another app is blocked" "$(top | grep -qE "youtube|chrome" && echo "OPEN: $(top | sed 's/.* u0 //')" || echo OK)"
   adb shell am start --windowingMode 3 -n $FOOD/dummy.Main >/dev/null 2>&1; sleep 8; shot E4-split
-  check E4 "split screen trick: foodpanda (0 min) still blocked" "$(adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$FOOD" && echo OPEN || echo OK)"
+  check E4 "split screen trick: foodpanda (0 min) still blocked" "$(adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | grep -q "$FOOD" && echo OPEN || echo OK)"   # what is really on screen (old records can linger)
   adb shell am start --windowingMode 5 -n $FOOD/dummy.Main >/dev/null 2>&1; sleep 8; shot E5-freeform
-  check E5 "floating window trick: foodpanda still blocked" "$(adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$FOOD" && echo OPEN || echo OK)"
+  check E5 "floating window trick: foodpanda still blocked" "$(adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | grep -q "$FOOD" && echo OPEN || echo OK)"   # what is really on screen (old records can linger)
   adb shell input keyevent KEYCODE_APP_SWITCH; sleep 3; shot E6-recents
   adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.SearchLauncherActivity >/dev/null 2>&1
   crashcheck E
