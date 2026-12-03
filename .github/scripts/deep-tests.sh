@@ -56,7 +56,16 @@ now,off,h,m=int(sys.argv[1]),sys.argv[2],int(sys.argv[3]),int(sys.argv[4])
 tz=datetime.timezone(datetime.timedelta(hours=int(off[:3]),minutes=int(off[0]+off[3:])))
 d=datetime.datetime.fromtimestamp(now,tz).replace(hour=h,minute=m,second=0,microsecond=0)
 print(int(d.timestamp()))" "$now" "$off" "$1" "$2")
-  adb shell "date -s @$t" >/dev/null 2>&1; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1
+  adb shell "date -s @$t" >/dev/null 2>&1
+  # Older Android (10) does not take "@seconds": use MMDDhhmmYYYY.ss in the phone's own time.
+  if [ "$(adb shell date +%H:%M | tr -d '\r')" != "$(printf '%02d:%02d' "$1" "$2")" ]; then
+    local f; f=$(python3 -c "
+import datetime,sys
+off=sys.argv[2]; tz=datetime.timezone(datetime.timedelta(hours=int(off[:3]),minutes=int(off[0]+off[3:])))
+print(datetime.datetime.fromtimestamp(int(sys.argv[1]),tz).strftime('%m%d%H%M%Y.%S'))" "$t" "$off")
+    adb shell date "$f" >/dev/null 2>&1
+  fi
+  adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1
   log "  phone clock set to $(adb shell date +%H:%M | tr -d '\r')"
 }
 mins_now() { adb shell date +%H:%M | tr -d '\r' | awk -F: '{print $1*60+$2}'; }
