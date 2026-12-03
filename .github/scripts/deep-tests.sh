@@ -94,6 +94,7 @@ prefs_xml() { # name then lines
 
 # Fresh Umer OS with the given per-app minutes, e.g.  reset "$FOOD=3" "$SHOP=10"
 reset() {
+  adb shell settings put global hide_error_dialogs 1 >/dev/null 2>&1   # emulator "isn't responding" pop-ups hide the screen we check
   adb shell settings put secure enabled_accessibility_services "''" >/dev/null
   adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
   # Daytime unless a test asks for a time (night rest blocks social apps 12-6 AM, and the
@@ -308,7 +309,9 @@ fi
 if want B; then log "B Umer OS browser: blocked sites and safe search"
   PMODE=RULES reset
   ub() { adb shell am start -W -a android.intent.action.VIEW -d "$1" -n $PKG/com.selfblock.whatsappblocker.SafeBrowserActivity >/dev/null 2>&1; sleep 1; shot "B-early-$(echo "$1" | tr -c 'a-z0-9' '_' | cut -c9-30)"; sleep 4
-         adb shell uiautomator dump /sdcard/b.xml >/dev/null 2>&1; adb shell cat /sdcard/b.xml | tr -d '\r'; }
+         adb shell uiautomator dump /sdcard/b.xml >/dev/null 2>&1
+         if adb shell cat /sdcard/b.xml | grep -q "isn't responding"; then adb shell input keyevent 4; sleep 2; adb shell uiautomator dump /sdcard/b.xml >/dev/null 2>&1; fi
+         adb shell cat /sdcard/b.xml | tr -d '\r'; }
   for site in https://www.instagram.com/ https://www.youtube.com/ https://www.tiktok.com/ https://www.pornhub.com/ https://m.facebook.com/; do
     x=$(ub "$site"); n=$(echo "$site" | sed 's#https://##; s#/##g'); shot "B-$n"
     check B "Umer OS browser blocks $n" "$(echo "$x" | grep -q "This site is blocked" && echo OK || echo NOT_BLOCKED)"
