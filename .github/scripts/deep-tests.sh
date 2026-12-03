@@ -339,7 +339,7 @@ if want R; then log "R phone restart: lock and used minutes survive"
   check R3 "after restart: foodpanda blocked when used up" "$(blocked_now $FOOD)"
   adb logcat -c
   r=$(adb shell am start -a android.settings.USER_SETTINGS >/dev/null 2>&1; umer_on_top com.android.settings); shot R4-users
-  echo "  --- notes R4 ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci (settings|gate|service)" | cut -c19-330 | tail -8
+  echo "  --- notes R4 ---"; adb logcat -d | grep -iE "WATabBlocker|AccessibilityManagerService|A11yManager|AccessibilityServiceConnection|unbind|ActivityManager: .*umeros" | cut -c19-260 | tail -40
   check R4 "after restart: lock still guards the Users page" "$r"
   crashcheck R
 fi
