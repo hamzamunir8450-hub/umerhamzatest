@@ -121,7 +121,9 @@ time_until_closed() {
   open "$pkg"; t0=$(date +%s)
   while :; do
     sleep 1; now=$(date +%s)
-    if top | grep -q "$pkg/"; then gone=0; else gone=$((gone+1)); fi
+    local tp; tp=$(top)
+    if [ -z "$tp" ]; then continue; fi          # no answer from the phone: don't count it as closed
+    if echo "$tp" | grep -q "$pkg/"; then gone=0; else gone=$((gone+1)); fi
     if [ $gone -ge 2 ]; then
       [ $((now - t0)) -le 8 ] && { echo "  [early close of $pkg] top=$(top)"; adb logcat -d | grep -E "WATabBlocker|ActivityTaskManager: START|$pkg" | tail -25; } >&2
       echo $((now - t0 - 2)); return; fi
@@ -231,7 +233,8 @@ umer_on_top() {   # OK if Umer OS covered the screen (password box / block page)
     f=$(adb shell dumpsys window | grep -E -m1 "mCurrentFocus" | tr -d '\r')
     if echo "$f" | grep -q "com.umeros.app"; then echo OK; return; fi
     if adb shell dumpsys window windows | tr -d '\r' | awk '/Window\{/{w=$0} /isOnScreen=true|isVisible=true/{print w}' | grep -q "com.umeros.app"; then echo OK; return; fi
-    if ! top | grep -q "$1"; then echo OK; return; fi
+    local tp; tp=$(top); [ -z "$tp" ] && continue
+    if ! echo "$tp" | grep -q "$1"; then echo OK; return; fi
   done
   echo "OPEN: $(echo "$f" | sed 's/.*u0 //')"
 }

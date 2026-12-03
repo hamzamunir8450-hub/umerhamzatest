@@ -48,7 +48,7 @@ jobs:
       - name: Build the app (normal, non-debuggable build)
         working-directory: app-src/UmerOS-App
         run: |
-          chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+          chmod +x gradlew && ./gradlew --no-daemon assembleRelease -PciKeepAdb=true
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/umeros.apk"
           rm -rf app/build
       - name: Build fake test apps
