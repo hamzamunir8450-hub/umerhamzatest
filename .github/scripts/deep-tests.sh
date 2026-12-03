@@ -377,11 +377,14 @@ if want L; then log "L lock and escape tests"
   B=$(adb shell cat /sdcard/u.xml | tr -d '\r' | grep -o 'text="Umer OS"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1 | tr -cs '0-9' ' ')
   [ -n "$B" ] && { set -- $B; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); }
   sleep 4; shot L1c-gate
-  adb shell input text wrongpass1; adb shell input keyevent 66; sleep 3
+  # The password check is slow on emulators (120000 rounds), so wait for each answer instead of a fixed sleep.
+  gate_up() { adb shell dumpsys window windows | grep -q UmerOSPasswordGate && echo yes || echo no; }
+  adb shell input text wrongpass1; adb shell input keyevent 66
+  for i in $(seq 1 10); do sleep 2; adb logcat -d -s WATabBlocker:W | grep -q "ci gate wrong" && break; done; sleep 2
   shot L1d-wrong-password
-  check L1d "wrong password keeps Umer OS's switch page locked" "$(adb shell dumpsys window windows | grep -q UmerOSPasswordGate && echo OK || echo NO_PASSWORD_BOX)"
-  for k in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input keyevent 67; done
-  adb shell input text 1234abcd; adb shell input keyevent 66; sleep 4
+  check L1d "wrong password keeps Umer OS's switch page locked" "$( [ "$(gate_up)" = yes ] && echo OK || echo NO_PASSWORD_BOX)"
+  adb shell input text 1234abcd; adb shell input keyevent 66
+  for i in $(seq 1 15); do sleep 2; [ "$(gate_up)" = no ] && break; done
   shot L1c-after-password
   echo "  --- notes L1c ---"; adb logcat -d -s WATabBlocker:W | grep -E "ci (settings|gate|service|repair)" | grep -v "at " | cut -c19-200 | tail -40
   check L1c "right password opens Umer OS's switch page" "$(adb shell dumpsys window windows | grep -q UmerOSPasswordGate && echo STILL_LOCKED || echo OK)"
