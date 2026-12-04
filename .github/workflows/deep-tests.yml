@@ -61,7 +61,7 @@ jobs:
         run: |
           bash .github/scripts/make-dummy-apks.sh dummy-apks com.global.foodpanda.android com.amazon.mShop.android.shopping \
             com.instagram.android com.example.newapp com.whatsapp com.ubldigital com.careem.acma \
-            com.google.android.youtube com.facebook.katana com.zhiliaoapp.musically com.snapchat.android com.openai.chatgpt com.example.escape
+            com.google.android.youtube com.facebook.katana com.zhiliaoapp.musically com.snapchat.android com.openai.chatgpt com.example.escape com.amazon.kindle com.quran.labs.androidquran
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

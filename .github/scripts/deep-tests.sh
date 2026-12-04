@@ -110,6 +110,7 @@ reset() {
   prefs_xml custom_mode "${lines[@]}"
   local files="/data/local/tmp/welcome.xml /data/local/tmp/signup.xml /data/local/tmp/custom_mode.xml"
   if [ -n "${PMODE:-}" ]; then prefs_xml phone_mode "<string name=\"mode\">$PMODE</string>" '<int name="browse_min" value="30" />'; files="$files /data/local/tmp/phone_mode.xml"; fi
+  local x; for x in ${EXTRA:-}; do files="$files /data/local/tmp/$x.xml"; done   # extra prefs made with prefs_xml first
   if [ -n "${SCHED:-}" ]; then prefs_xml schedules "<string name=\"list\">$SCHED</string>"; files="$files /data/local/tmp/schedules.xml"; fi
   if [ "${LOCK:-0}" = 1 ]; then   # test password 1234abcd, Hard mode on
     local salt hash
@@ -427,6 +428,27 @@ if want L; then log "L lock and escape tests"
     adb shell monkey -p "$OTHER" -c android.intent.category.HOME 1 >/dev/null 2>&1 || adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -p "$OTHER" >/dev/null 2>&1
     r=$(umer_on_top "$OTHER"); shot L9-other-home; check L9 "other home screen ($OTHER) is not allowed" "$r"
   fi
+fi
+
+if want ST; then log "ST v2.64 stats, score, streaks, 'make it stricter?' and reading apps free"
+  td=$(( $(adb shell date +%s | tr -d '\r') / 86400 ))
+  # 3 earlier days: Facebook 20/10/5 min, TikTok 9 min each day on its default 10 min (-> nudge)
+  prefs_xml usage_history \
+    "<string name=\"d_$((td-1))\">1740000|$FB:1200000,$TT:540000</string>" \
+    "<string name=\"d_$((td-2))\">1140000|$FB:600000,$TT:540000</string>" \
+    "<string name=\"d_$((td-3))\">840000|$FB:300000,$TT:540000</string>"
+  # today: 1.5 h pool already used up (Facebook 95 min)
+  prefs_xml app_usage "<long name=\"__day\" value=\"$td\" />" "<long name=\"$FB\" value=\"5700000\" />"
+  EXTRA="usage_history app_usage" reset "$FB=30"
+  check ST1 "pool used up: Facebook blocked" "$(blocked_now $FB)"
+  check ST2 "pool used up: Kindle (reading) still works" "$(stays_open com.amazon.kindle 40)"
+  check ST3 "pool used up: Quran app still works" "$(stays_open com.quran.labs.androidquran 30)"
+  adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.PhoneModeActivity >/dev/null 2>&1; sleep 4; shot ST-stats
+  adb shell uiautomator dump /sdcard/st.xml >/dev/null 2>&1; x=$(adb shell cat /sdcard/st.xml | tr -d '\r'); sleep 6
+  check ST4 "stats card shows the focus score (0/100 today: pool used up)" "$(echo "$x" | grep -q 'Focus score today: 0/100' && echo OK || echo NOT_SHOWN)"
+  check ST5 "streak: 3 good days before today, today is bad -> 3 days in a row" "$(echo "$x" | grep -q '3 days in a row' && echo OK || echo "$(echo "$x" | grep -o '[0-9]* days in a row' | head -1)")"
+  check ST6 "TikTok used 9 of 10 min 3 days in a row -> 'Make it stricter?'" "$(echo "$x" | grep -q 'Make it stricter' && echo OK || echo NOT_SHOWN)"
+  crashcheck ST
 fi
 
 if want S; then log "S open every Umer OS screen, look for crashes"
