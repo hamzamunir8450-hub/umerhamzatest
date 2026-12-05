@@ -1,0 +1,16 @@
+test,what,expected_s,actual_s,diff_s,result
+DY,day 1: new app gets its 10 min again,600,601,1,PASS
+DY,day 1: TikTok 5 min still closes on time,,OK,,PASS
+DY,day 2 started: 1 finished day(s) saved for stats,,OK,,PASS
+DY,day 2: new app gets its 10 min again,600,601,1,PASS
+DY,day 3 started: 2 finished day(s) saved for stats,,OK,,PASS
+DY,day 3: new app gets its 10 min again,600,601,1,PASS
+DY,day 4 started: 3 finished day(s) saved for stats,,OK,,PASS
+DY,day 4: new app opens again (minutes reset at midnight),,OK,,PASS
+DY,day 4: 'Make it stricter?' pop-up after 3 full days of the new app,,OK,,PASS
+DY,day 4: streak shows 4 days (3 + today),,OK,,PASS
+SK1,Umer OS kept running in all 39 cycles (~180 min, with phone sleep),,OK,,PASS
+SK2,Facebook (time used up) closed in every cycle,,OK,,PASS
+SK3,WhatsApp worked in every cycle,,OK,,PASS
+SK4,Kindle worked in every cycle,,OK,,PASS
+SK5,memory did not keep growing (start 38164 KB, max 38951 KB),,OK,,PASS
