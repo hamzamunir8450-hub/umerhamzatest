@@ -443,8 +443,11 @@ next_day() {
   adb shell settings put secure enabled_accessibility_services "''"; sleep 3
   adb shell am force-stop $PKG; sleep 1
   adb shell rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml   # on a real phone the day passes for real
+  log "  before day change: files=$(adb shell ls /data/data/$PKG/shared_prefs/ | tr -d '\r' | grep -i trusted | tr '\n' ' ') date=$(adb shell date | tr -d '\r')"
   shift_clock 86400; sleep 2
+  log "  after clock change: date=$(adb shell date | tr -d '\r') pid=$(adb shell pidof $PKG | tr -d '\r')"
   start_umer
+  log "  after start: trusted=$(adb shell cat /data/data/$PKG/shared_prefs/trusted_clock.xml 2>/dev/null | grep -o 'trusted\" value=\"[0-9]*' | tr -d '\r') usage=$(adb shell cat /data/data/$PKG/shared_prefs/app_usage.xml 2>/dev/null | grep -o '__day\" value=\"[0-9]*' | tr -d '\r')"
 }
 if want DY; then log "DY 4 fake days: daily reset, history, streak, 'make it stricter?' pop-up"
   reset "$TT=5"
