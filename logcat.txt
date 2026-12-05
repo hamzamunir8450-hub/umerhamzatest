@@ -1,0 +1,15 @@
+--------- beginning of main
+12-08 15:04:19.533 22490 22490 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-08 15:04:19.534 22490 22490 I AndroidRuntime: Using default boot image
+12-08 15:04:19.534 22490 22490 I AndroidRuntime: Leaving lock profiling enabled
+12-08 15:04:19.535 22490 22490 I app_process: Core platform API reporting enabled, enforcing=false
+12-08 15:04:19.562 22490 22490 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-08 15:04:19.562 22490 22490 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt66l.dat
+12-08 15:04:19.564 22490 22490 W app_process: Unexpected CPU variant for X86 using defaults: x86_64
+12-08 15:04:19.565 22490 22490 I app_process: The ClassLoaderContext is a special shared library.
+12-08 15:04:19.569 22490 22490 W app_process: JNI RegisterNativeMethods: attempt to register 0 native methods for android.media.AudioAttributes
+12-08 15:04:19.571 22490 22490 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-08 15:04:19.573 22490 22490 D AndroidRuntime: Shutting down VM
+--------- beginning of kernel
+12-08 15:04:22.230     0     0 D logd    : logdr: UID=0 GID=0 PID=22505 n tail=0 logMask=99 pid=0 start=0ns timeout=0ns
+12-08 15:04:22.292     0     0 D logd    : logdr: UID=0 GID=0 PID=22510 n tail=0 logMask=99 pid=0 start=0ns timeout=0ns
