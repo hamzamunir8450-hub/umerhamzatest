@@ -438,16 +438,16 @@ fi
 
 # ---------- DY: fake days (each "day": Umer OS stopped, clock +1 day, started again) ----------
 next_day() {
-  # Switch the service off first: Android restarts a force-stopped Accessibility app at once,
-  # and then Umer OS would keep its tamper-proof time from before the clock change.
+  # Umer OS is the home screen, so Android restarts it the moment it is stopped. Stop it, wipe its
+  # tamper-proof time and move the clock in ONE quick command, then stop it once more, so it starts
+  # fresh on the new day (on a real phone the day simply passes).
   adb shell settings put secure enabled_accessibility_services "''"; sleep 3
-  adb shell am force-stop $PKG; sleep 1
-  adb shell rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml   # on a real phone the day passes for real
-  log "  before day change: files=$(adb shell ls /data/data/$PKG/shared_prefs/ | tr -d '\r' | grep -i trusted | tr '\n' ' ') date=$(adb shell date | tr -d '\r')"
-  shift_clock 86400; sleep 2
-  log "  after clock change: date=$(adb shell date | tr -d '\r') pid=$(adb shell pidof $PKG | tr -d '\r')"
+  local t; t=$(( $(adb shell date +%s | tr -d '\r') + 86400 ))
+  adb shell "am force-stop $PKG; rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml; date -s @$t >/dev/null 2>&1; am force-stop $PKG; rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml"
+  [ $(( $(adb shell date +%s | tr -d '\r') - t )) -gt 60 ] && { shift_clock 86400; adb shell "am force-stop $PKG; rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml"; }
+  log "  new day: date=$(adb shell date | tr -d '\r')"
   start_umer
-  log "  after start: trusted=$(adb shell cat /data/data/$PKG/shared_prefs/trusted_clock.xml 2>/dev/null | grep -o 'trusted\" value=\"[0-9]*' | tr -d '\r') usage=$(adb shell cat /data/data/$PKG/shared_prefs/app_usage.xml 2>/dev/null | grep -o '__day\" value=\"[0-9]*' | tr -d '\r')"
+  log "  after start: usage day=$(adb shell cat /data/data/$PKG/shared_prefs/app_usage.xml 2>/dev/null | grep -o '__day\" value=\"[0-9]*' | tr -d '\r')"
 }
 if want DY; then log "DY 4 fake days: daily reset, history, streak, 'make it stricter?' pop-up"
   reset "$TT=5"
