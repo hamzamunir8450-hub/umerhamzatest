@@ -126,6 +126,11 @@ reset() {
     adb shell pm grant $PKG android.permission.WRITE_SECURE_SETTINGS   # = "make my lock unbreakable" done
     log "  device admin: $(adb shell dpm set-active-admin $PKG/com.selfblock.whatsappblocker.AppAdminReceiver 2>&1 | tr -d '\r' | head -2)"
   fi
+  start_umer
+}
+
+# Opens Umer OS and makes sure its blocker service is running (also after a force stop).
+start_umer() {
   adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.MainActivity >/dev/null   # starts the 7-day trial
   sleep 6
   local try
@@ -428,6 +433,58 @@ if want L; then log "L lock and escape tests"
     adb shell monkey -p "$OTHER" -c android.intent.category.HOME 1 >/dev/null 2>&1 || adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -p "$OTHER" >/dev/null 2>&1
     r=$(umer_on_top "$OTHER"); shot L9-other-home; check L9 "other home screen ($OTHER) is not allowed" "$r"
   fi
+fi
+
+
+# ---------- DY: fake days (each "day": Umer OS stopped, clock +1 day, started again) ----------
+next_day() {
+  adb shell am force-stop $PKG
+  adb shell rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml   # on a real phone the day passes for real
+  shift_clock 86400; sleep 2
+  adb shell settings put secure enabled_accessibility_services "''"; sleep 3
+  start_umer
+}
+if want DY; then log "DY 4 fake days: daily reset, history, streak, 'make it stricter?' pop-up"
+  reset "$TT=5"
+  for d in 1 2 3; do
+    record DY "day $d: new app gets its 10 min again" 600 "$(time_until_closed $NEW 720)" 15
+    [ $d = 1 ] && check DY "day 1: TikTok 5 min still closes on time" "$(r=$(time_until_closed $TT 420); [[ "$r" =~ ^[0-9]+$ ]] && [ $((r-300)) -le 15 ] && [ $((300-r)) -le 15 ] && echo OK || echo "$r")"
+    next_day
+    stays_open $WA 8 >/dev/null   # any use makes Umer OS notice the new day
+    n=$(adb shell "cat /data/data/$PKG/shared_prefs/usage_history.xml 2>/dev/null" | grep -c 'name="d_')
+    check DY "day $((d+1)) started: $d finished day(s) saved for stats" "$( [ "$n" = "$d" ] && echo OK || echo "SAVED_$n")"
+  done
+  check DY "day 4: new app opens again (minutes reset at midnight)" "$(stays_open $NEW 20)"
+  check DY "day 4: 'Make it stricter?' pop-up after 3 full days of the new app" "$(adb shell dumpsys notification --noredact | grep -q focus_nudges && echo OK || echo NO_POPUP)"
+  adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.PhoneModeActivity >/dev/null 2>&1; sleep 4; shot DY-stats
+  adb shell uiautomator dump /sdcard/dy.xml >/dev/null 2>&1; x=$(adb shell cat /sdcard/dy.xml | tr -d '\r'); sleep 6
+  check DY "day 4: streak shows 4 days (3 + today)" "$(echo "$x" | grep -q '4 days in a row' && echo OK || echo "$(echo "$x" | grep -o '[0-9]* days in a row' | head -1)")"
+  crashcheck DY
+fi
+
+# ---------- SK: real-time soak (hours of use, sleep, wake) ----------
+if want SK; then
+  mins=${SOAK_MIN:-180}; log "SK soak for $mins min: every ~6 min use apps, sleep the phone, check Umer OS"
+  reset "$FB=1"; time_until_closed $FB 200 >/dev/null
+  end=$(( $(date +%s) + mins*60 )); i=0; dead=0; fbopen=0; wabad=0; kbad=0; m0=0; mmax=0
+  while [ $(date +%s) -lt $end ]; do
+    i=$((i+1))
+    adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -q ServiceRecord || { dead=$((dead+1)); log "  cycle $i: service NOT running"; }
+    [ "$(blocked_now $FB)" = OK ] || { fbopen=$((fbopen+1)); log "  cycle $i: Facebook stayed open"; }
+    [ "$(stays_open $WA 15)" = OK ] || { wabad=$((wabad+1)); log "  cycle $i: WhatsApp closed"; }
+    [ "$(stays_open com.amazon.kindle 15)" = OK ] || { kbad=$((kbad+1)); log "  cycle $i: Kindle closed"; }
+    m=$(adb shell dumpsys meminfo $PKG | tr -d '\r' | grep -m1 -E "TOTAL PSS:|^ *TOTAL " | grep -o '[0-9]\+' | head -1); m=${m:-0}
+    [ $m0 = 0 ] && m0=$m; [ "$m" -gt $mmax ] && mmax=$m
+    log "  cycle $i ok-so-far (memory ${m} KB)"
+    adb shell input keyevent 223; adb shell dumpsys deviceidle force-idle >/dev/null 2>&1; sleep 240
+    adb shell dumpsys deviceidle unforce >/dev/null 2>&1; adb shell input keyevent 224; sleep 2; adb shell input keyevent 82; sleep 2
+  done
+  check SK1 "Umer OS kept running in all $i cycles (~$mins min, with phone sleep)" "$( [ $dead = 0 ] && echo OK || echo "STOPPED_$dead")"
+  check SK2 "Facebook (time used up) closed in every cycle" "$( [ $fbopen = 0 ] && echo OK || echo "OPEN_$fbopen")"
+  check SK3 "WhatsApp worked in every cycle" "$( [ $wabad = 0 ] && echo OK || echo "CLOSED_$wabad")"
+  check SK4 "Kindle worked in every cycle" "$( [ $kbad = 0 ] && echo OK || echo "CLOSED_$kbad")"
+  check SK5 "memory did not keep growing (start ${m0} KB, max ${mmax} KB)" "$( [ $m0 -gt 0 ] && [ $mmax -le $((m0*2 + 40000)) ] && echo OK || echo GROWING)"
+  crashcheck SK
 fi
 
 if want ST; then log "ST v2.64 stats, score, streaks, 'make it stricter?' and reading apps free"
