@@ -438,10 +438,12 @@ fi
 
 # ---------- DY: fake days (each "day": Umer OS stopped, clock +1 day, started again) ----------
 next_day() {
-  adb shell am force-stop $PKG
+  # Switch the service off first: Android restarts a force-stopped Accessibility app at once,
+  # and then Umer OS would keep its tamper-proof time from before the clock change.
+  adb shell settings put secure enabled_accessibility_services "''"; sleep 3
+  adb shell am force-stop $PKG; sleep 1
   adb shell rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml   # on a real phone the day passes for real
   shift_clock 86400; sleep 2
-  adb shell settings put secure enabled_accessibility_services "''"; sleep 3
   start_umer
 }
 if want DY; then log "DY 4 fake days: daily reset, history, streak, 'make it stricter?' pop-up"
