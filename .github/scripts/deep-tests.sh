@@ -444,7 +444,7 @@ next_day() {
   adb shell settings put secure enabled_accessibility_services "''"; sleep 3
   local t; t=$(( $(adb shell date +%s | tr -d '\r') + 86400 ))
   adb shell "am force-stop $PKG; rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml; date -s @$t >/dev/null 2>&1; am force-stop $PKG; rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml"
-  [ $(( $(adb shell date +%s | tr -d '\r') - t )) -gt 60 ] && { shift_clock 86400; adb shell "am force-stop $PKG; rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml"; }
+  local dd=$(( $(adb shell date +%s | tr -d '\r') - t )); [ ${dd#-} -gt 60 ] && { shift_clock 86400; adb shell "am force-stop $PKG; rm -f /data/data/$PKG/shared_prefs/trusted_clock.xml"; }
   log "  new day: date=$(adb shell date | tr -d '\r')"
   start_umer
   log "  after start: usage day=$(adb shell cat /data/data/$PKG/shared_prefs/app_usage.xml 2>/dev/null | grep -o '__day\" value=\"[0-9]*' | tr -d '\r')"
