@@ -476,8 +476,9 @@ if want SK; then
     i=$((i+1))
     adb shell dumpsys activity services $PKG/com.selfblock.whatsappblocker.WhatsAppTabBlockerService | grep -q ServiceRecord || { dead=$((dead+1)); log "  cycle $i: service NOT running"; }
     [ "$(blocked_now $FB)" = OK ] || { fbopen=$((fbopen+1)); log "  cycle $i: Facebook stayed open"; }
-    [ "$(stays_open $WA 15)" = OK ] || { wabad=$((wabad+1)); log "  cycle $i: WhatsApp closed"; }
-    [ "$(stays_open com.amazon.kindle 15)" = OK ] || { kbad=$((kbad+1)); log "  cycle $i: Kindle closed"; }
+    # one retry: after waking, the first app start can be lost behind the lock screen (no block by Umer OS)
+    [ "$(stays_open $WA 15)" = OK ] || [ "$(stays_open $WA 15)" = OK ] || { wabad=$((wabad+1)); log "  cycle $i: WhatsApp closed"; }
+    [ "$(stays_open com.amazon.kindle 15)" = OK ] || [ "$(stays_open com.amazon.kindle 15)" = OK ] || { kbad=$((kbad+1)); log "  cycle $i: Kindle closed"; }
     m=$(adb shell dumpsys meminfo $PKG | tr -d '\r' | grep -m1 -E "TOTAL PSS:|^ *TOTAL " | grep -o '[0-9]\+' | head -1); m=${m:-0}
     [ $m0 = 0 ] && m0=$m; [ "$m" -gt $mmax ] && mmax=$m
     log "  cycle $i ok-so-far (memory ${m} KB)"
