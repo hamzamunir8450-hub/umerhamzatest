@@ -1,0 +1,2 @@
+--------- beginning of main
+12-11 15:03:30.669   580  1291 W IPCThreadState: Sending oneway calls to frozen process.
