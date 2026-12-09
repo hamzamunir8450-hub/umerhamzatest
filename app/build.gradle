@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
+
+android {
+    namespace 'com.hamza.wakewalk'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.hamza.wakewalk'
+        minSdk 26
+        targetSdk 34
+        versionCode 2100 + run
+        versionName "2.1." + run
+    }
+    signingConfigs {
+        rel {
+            storeFile file('wakewalk.jks')
+            storePassword 'wakewalk'
+            keyAlias 'ww'
+            keyPassword 'wakewalk'
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.rel }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+}

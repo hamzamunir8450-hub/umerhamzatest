@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="access_desc">Only while the WakeWalk alarm is ringing: closes the power-off menu and other apps so you must finish the wake-up task. It does nothing when no alarm is ringing, and stops by itself after 60 minutes of ringing.</string>
+</resources>
