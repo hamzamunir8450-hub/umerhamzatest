@@ -26,8 +26,10 @@ check F9 "app set to 0 is still blocked" "$(open $TT; is_top "$TT/" 6 | grep -q 
 check F10 "foodpanda: no password" "$(open $FOOD; is_top "$FOOD/" 7)"
 check F11 "WhatsApp: no password" "$(open $WA; is_top "$WA/" 7)"
 open $INSTA; check F12 "Instagram still open" "$(is_top "$INSTA/" 5)"
+if [ "${LONG:-no}" = yes ]; then
 while ! top | grep -q $GATE; do [ $(( $(date +%s) - T0 )) -gt 1020 ] && break; sleep 3; done
 record F13 "asks again after 15 minutes (while in the app)" 900 $(( $(date +%s) - T0 )) 25; shot F13-again
+fi
 adb shell input keyevent 4; sleep 2
 adb shell am start -n $PKG/com.selfblock.whatsappblocker.MainActivity >/dev/null 2>&1; sleep 4; shot F14-main
 tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; local b; b=$(adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -i "text=\"$1" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | tr '\n' ' '); set -- $b; [ $# = 4 ] && adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
