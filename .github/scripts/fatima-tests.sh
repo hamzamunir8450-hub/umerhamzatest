@@ -32,9 +32,18 @@ while ! top | grep -q $GATE; do [ $(( $(date +%s) - T0 )) -gt 1020 ] && break; s
 record F13 "asks again after 15 minutes (while in the app)" 900 $(( $(date +%s) - T0 )) 25; shot F13-again
 fi
 adb shell input keyevent 4; sleep 2
-adb shell am start -n $PKG/com.selfblock.whatsappblocker.MainActivity >/dev/null 2>&1; sleep 4; shot F14-main
+adb shell input keyevent 3; sleep 3
+for t in 1 2; do
+  adb shell am start -W -n $PKG/com.selfblock.whatsappblocker.MainActivity; sleep 5
+  top; tap "Wait"
+done
+check F20 "main screen opens" "$(is_top MainActivity 1)"
+shot F14-main
+tap "Photos and setup"
+check F21 "its button opens the photos page" "$(is_top FatimaPhotosActivity 2)"
+adb logcat -d | grep -E "AndroidRuntime|FATAL" | tail -30
 adb shell am start -n $PKG/com.selfblock.whatsappblocker.FatimaPhotosActivity >/dev/null 2>&1; sleep 3
-tap "See the photos"; adb shell input text wrongpass1; tap "Confirm"; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+tap "Wait"; tap "See the photos"; adb shell input text wrongpass1; tap "Confirm"; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
 check F18 "photos: wrong password refused" "$(adb shell cat /sdcard/u.xml | grep -q 'are kept' && echo SHOWN || echo OK)"
 adb shell input text 1234abcd; tap "Confirm"; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
 check F19 "photos: Fatima's password shows them" "$(adb shell cat /sdcard/u.xml | grep -q 'are kept' && echo OK || echo "$(adb shell cat /sdcard/u.xml | grep -o 'text="[^"]*"' | head -8 | tr '\n,' '  ')")"

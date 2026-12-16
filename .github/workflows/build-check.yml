@@ -39,9 +39,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/fatima/app-fatima.apk "$RUNNER_TEMP/Fatima-v2.67-2.apk"
+          cp app/build/outputs/apk/fatima/app-fatima.apk "$RUNNER_TEMP/Fatima-v2.67-3.apk"
           TAG="fatima-run-${{ github.run_id }}"
-          gh release create "$TAG" -R ${{ github.repository }} --draft --title "Fatima edition (private draft)" --notes "Built from ${{ inputs.ref }}." "$RUNNER_TEMP/Fatima-v2.67-2.apk"
+          gh release create "$TAG" -R ${{ github.repository }} --draft --title "Fatima edition (private draft)" --notes "Built from ${{ inputs.ref }}." "$RUNNER_TEMP/Fatima-v2.67-3.apk"
       - name: Remove the app copy
         if: always()
         run: rm -rf app-src
