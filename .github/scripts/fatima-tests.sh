@@ -16,7 +16,7 @@ adb shell pm grant $PKG android.permission.CAMERA
 check F1 "Instagram: password screen comes" "$(open $INSTA; is_top $GATE 7)"; shot F1-gate
 adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; sleep 1; adb shell wm dismiss-keyguard; check F1b "screen off and on: still locked" "$(is_top $GATE 4)"
 N=$(photos | awk '$5>2000' | wc -l); check F2 "photo saved when opened" "$([ "$N" -ge 1 ] && echo OK || echo "NONE:$(photos | tr '\n' ' ' | tr , ' ')")"
-tap "Password"; shot F2-focus; typepw wrongpass1; check F3 "wrong password: stays locked" "$(is_top $GATE 6)"; shot F3-wrong
+tap "Wait"; tap "Password"; shot F2-focus; typepw wrongpass1; check F3 "wrong password: stays locked" "$(is_top $GATE 6)"; shot F3-wrong
 check F4 "photo saved on wrong password" "$(photos | grep _wrong_ | awk '$5>2000' | grep -q . && echo OK || echo NONE)"
 adb shell input keyevent 4; sleep 3
 check F5 "Back does not open Instagram" "$(top | grep -q "$INSTA/" && echo OPENED || echo OK)"
