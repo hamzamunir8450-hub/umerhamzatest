@@ -1,15 +1,15 @@
 name: Build + unit tests (Umer OS)
 
-# Same checks as "Build Umer OS" in the private repo (free minutes here). Run by hand.
+# Branch fatima-build: builds and tests the private "Fatima" edition only. The main app's drafts are not touched.
 on:
   workflow_dispatch:
     inputs:
       ref:
         description: 'Umer OS branch'
-        default: 'brain-back-v247'
+        default: 'fatima-photo-lock'
 
 permissions:
-  contents: write   # only to put the test APK in a DRAFT release (drafts are visible to the owner only)
+  contents: write   # only for the DRAFT release and the results branch
 
 jobs:
   build:
@@ -25,24 +25,80 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests + release build + Play bundle
+      - name: Unit tests, main app and Fatima build
         working-directory: app-src/UmerOS-App
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease bundleRelease
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease assembleFatima
           grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | awk -F'"' '{t+=$2;f+=$6;e+=$8} END {print "UNIT TESTS: " t " run, " f " failed, " e " errors"}'
-      - name: Test APK into a private draft release
+          A=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2
+          echo "main app camera permission lines: $($A dump permissions app/build/outputs/apk/release/app-release.apk | grep -c 'permission.CAMERA' || true)"
+          $A dump badging app/build/outputs/apk/fatima/app-fatima.apk | grep -E "^package|application-label:|permission.CAMERA"
+      - name: APK into a private draft release
         working-directory: app-src/UmerOS-App
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=$(grep -m1 versionName app/build.gradle | grep -o '"[^"]*"' | tr -d '"')
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/UmerOS-v$V-test.apk"
-          TAG="test-v$V"
-          gh release delete "$TAG" -R ${{ github.repository }} -y --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" -R ${{ github.repository }} --draft --title "Umer OS v$V test copy (private draft)" \
-            --notes "Test copy built from ${{ inputs.ref }}. Not the Play Store copy (that one is signed on the owner's PC)." \
-            "$RUNNER_TEMP/UmerOS-v$V-test.apk"
+          cp app/build/outputs/apk/fatima/app-fatima.apk "$RUNNER_TEMP/Fatima-v2.67.apk"
+          TAG="fatima-run-${{ github.run_id }}"
+          gh release create "$TAG" -R ${{ github.repository }} --draft --title "Fatima edition (private draft)" --notes "Built from ${{ inputs.ref }}." "$RUNNER_TEMP/Fatima-v2.67.apk"
       - name: Remove the app copy
         if: always()
         run: rm -rf app-src
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android14, api: 34 }
+          - { name: android11, api: 30 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: hamzamunir8450-hub/Umeros
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.UMEROS_TOKEN }}
+          path: app-src
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        working-directory: app-src/UmerOS-App
+        run: |
+          chmod +x gradlew && ./gradlew --no-daemon assembleFatima -PciKeepAdb=true
+          cp app/build/outputs/apk/fatima/app-fatima.apk "$RUNNER_TEMP/umeros.apk"; rm -rf app/build
+      - name: Build fake test apps
+        run: bash .github/scripts/make-dummy-apks.sh dummy-apks com.global.foodpanda.android com.instagram.android com.facebook.katana com.zhiliaoapp.musically com.whatsapp com.example.newapp
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Test on the virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK: ${{ runner.temp }}/umeros.apk
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-front emulated -camera-back none
+          script: bash .github/scripts/fatima-tests.sh
+      - name: Save results to a branch
+        if: always()
+        run: |
+          SRC="$PWD/test-output"; [ -d "$SRC" ] || exit 0
+          cd "$RUNNER_TEMP"; rm -rf tr && mkdir tr && cd tr && git init -q && git checkout -q -b r && cp -r "$SRC"/. .
+          git add -A && git -c user.name=ci -c user.email=ci@umeros.invalid commit -qm "fatima results ${{ matrix.name }} run ${{ github.run_id }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "r:fatima-results-${{ matrix.name }}"
+      - name: Remove the app copy
+        if: always()
+        run: rm -rf app-src "$RUNNER_TEMP/umeros.apk"
+      - name: Pass or fail
+        run: test -f test-output/results.csv && test ! -f test-output/FAILED

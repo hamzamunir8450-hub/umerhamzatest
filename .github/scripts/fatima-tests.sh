@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Fatima edition: password + photo in front of social apps. Uses the helpers of deep-tests.sh.
+sed '/^# Warm-up: the first start/,$d' .github/scripts/deep-tests.sh | sed 's/^PKG=.*/PKG=com.umeros.app.fatimalock/' > /tmp/helpers.sh
+set -- ""
+source /tmp/helpers.sh
+adb logcat -c
+GATE=FatimaGateActivity
+photos() { adb shell "ls -l /data/data/$PKG/files/fatima_photos 2>/dev/null" | tr -d '\r' | grep jpg; }
+is_top() { sleep "${2:-5}"; local t; t=$(top); echo "$t" | grep -q "$1" && echo OK || echo "TOP:$(echo "$t" | sed 's/.* u0 //;s/,/ /g')"; }
+typepw() { adb shell input text "$1"; sleep 1; adb shell input keyevent 66; }
+SERVICE_DEAD=0
+export LOCK=1
+reset "$INSTA=100" "$FB=100" "$TT=0"
+adb shell pm grant $PKG android.permission.CAMERA
+check F1 "Instagram: password screen comes" "$(open $INSTA; is_top $GATE 7)"; shot F1-gate
+N=$(photos | awk '$5>2000' | wc -l); check F2 "photo saved when opened" "$([ "$N" -ge 1 ] && echo OK || echo "NONE:$(photos | tr '\n' ' ' | tr , ' ')")"
+typepw wrongpass1; check F3 "wrong password: stays locked" "$(is_top $GATE 6)"; shot F3-wrong
+check F4 "photo saved on wrong password" "$(photos | grep _wrong_ | awk '$5>2000' | grep -q . && echo OK || echo NONE)"
+adb shell input keyevent 4; sleep 3
+check F5 "Back does not open Instagram" "$(top | grep -q "$INSTA/" && echo OPENED || echo OK)"
+check F6 "asks again next time" "$(open $INSTA; is_top $GATE 7)"
+typepw 1234abcd; T0=$(date +%s); check F7 "right password opens Instagram" "$(is_top "$INSTA/" 7)"; shot F7-open
+check F8 "Facebook also open in the 15 minutes" "$(open $FB; is_top "$FB/" 8)"
+check F9 "app set to 0 is still blocked" "$(open $TT; is_top "$TT/" 6 | grep -q OK && echo OPENED || echo OK)"
+check F10 "foodpanda: no password" "$(open $FOOD; is_top "$FOOD/" 7)"
+check F11 "WhatsApp: no password" "$(open $WA; is_top "$WA/" 7)"
+open $INSTA; check F12 "Instagram still open" "$(is_top "$INSTA/" 5)"
+while ! top | grep -q $GATE; do [ $(( $(date +%s) - T0 )) -gt 1020 ] && break; sleep 3; done
+record F13 "asks again after 15 minutes (while in the app)" 900 $(( $(date +%s) - T0 )) 25; shot F13-again
+adb shell input keyevent 4; sleep 2
+adb shell am start -n $PKG/com.selfblock.whatsappblocker.MainActivity >/dev/null 2>&1; sleep 4; shot F14-main
+adb shell pm revoke $PKG android.permission.CAMERA; sleep 8
+start_umer; open $INSTA; check F14 "camera permission off: still locked" "$(is_top $GATE 7)"; shot F15-nocamera
+check F15 "uninstall refused" "$(adb uninstall $PKG 2>&1 | grep -qi success && echo REMOVED || echo OK)"
+crashcheck F16
+[ -s "$OUT/crash-F16.txt" ] || check F16 "no crash" OK
+photos
+F=$(photos | awk '$5>2000{print $NF}' | head -1); [ -n "$F" ] && adb exec-out cat "/data/data/$PKG/files/fatima_photos/$F" > "$OUT/shots/photo.jpg"
+[ $FAILED = 1 ] && touch "$OUT/FAILED"
+cat "$OUT/results.csv"
+exit 0
