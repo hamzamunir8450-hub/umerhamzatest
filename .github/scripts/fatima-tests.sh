@@ -8,6 +8,7 @@ GATE=FatimaGateActivity
 photos() { adb shell "ls -l /data/data/$PKG/files/fatima_photos 2>/dev/null" | tr -d '\r' | grep jpg; }
 is_top() { sleep "${2:-5}"; local t; t=$(top); echo "$t" | grep -q "$1" && echo OK || echo "TOP:$(echo "$t" | sed 's/.* u0 //;s/,/ /g')"; }
 typepw() { adb shell input text "$1"; sleep 1; adb shell input keyevent 66; }
+tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; local b; b=$(adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -i "text=\"$1" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | tr '\n' ' '); set -- $b; [ $# = 4 ] && adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
 SERVICE_DEAD=0
 export LOCK=1
 reset "$INSTA=100" "$FB=100" "$TT=0"
@@ -15,7 +16,7 @@ adb shell pm grant $PKG android.permission.CAMERA
 check F1 "Instagram: password screen comes" "$(open $INSTA; is_top $GATE 7)"; shot F1-gate
 adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; sleep 1; adb shell wm dismiss-keyguard; check F1b "screen off and on: still locked" "$(is_top $GATE 4)"
 N=$(photos | awk '$5>2000' | wc -l); check F2 "photo saved when opened" "$([ "$N" -ge 1 ] && echo OK || echo "NONE:$(photos | tr '\n' ' ' | tr , ' ')")"
-typepw wrongpass1; check F3 "wrong password: stays locked" "$(is_top $GATE 6)"; shot F3-wrong
+tap "Password"; shot F2-focus; typepw wrongpass1; check F3 "wrong password: stays locked" "$(is_top $GATE 6)"; shot F3-wrong
 check F4 "photo saved on wrong password" "$(photos | grep _wrong_ | awk '$5>2000' | grep -q . && echo OK || echo NONE)"
 adb shell input keyevent 4; sleep 3
 check F5 "Back does not open Instagram" "$(top | grep -q "$INSTA/" && echo OPENED || echo OK)"
@@ -32,7 +33,6 @@ record F13 "asks again after 15 minutes (while in the app)" 900 $(( $(date +%s) 
 fi
 adb shell input keyevent 4; sleep 2
 adb shell am start -n $PKG/com.selfblock.whatsappblocker.MainActivity >/dev/null 2>&1; sleep 4; shot F14-main
-tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; local b; b=$(adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -i "text=\"$1" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | tr '\n' ' '); set -- $b; [ $# = 4 ] && adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
 adb shell am start -n $PKG/com.selfblock.whatsappblocker.FatimaPhotosActivity >/dev/null 2>&1; sleep 3
 tap "See the photos"; adb shell input text wrongpass1; tap "Confirm"; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
 check F18 "photos: wrong password refused" "$(adb shell cat /sdcard/u.xml | grep -q 'are kept' && echo SHOWN || echo OK)"

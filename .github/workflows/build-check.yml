@@ -53,6 +53,7 @@ jobs:
       matrix:
         include:
           - { name: android14, api: 34 }
+          - { name: android14b, api: 34 }
           - { name: android11, api: 30 }
     steps:
       - uses: actions/checkout@v4
