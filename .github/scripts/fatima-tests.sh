@@ -14,7 +14,8 @@ export LOCK=1
 reset "$INSTA=100" "$FB=100" "$TT=0"
 adb shell pm grant $PKG android.permission.CAMERA
 adb shell am start -n $PKG/com.selfblock.whatsappblocker.MainActivity >/dev/null 2>&1
-check F22 "app asks for Hamza's face when none is saved" "$(is_top FatimaPhotosActivity 6)"; shot F22-setup
+check F22 "app asks for Hamza's face when none is saved" "$(is_top FatimaPhotosActivity 6)"; adb shell input keyevent 4
+check F26 "Back from that page shows the main screen" "$(is_top MainActivity 4)"; shot F26-main
 check F1 "Instagram: password screen comes" "$(open $INSTA; is_top $GATE 7)"; shot F1-gate
 adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; sleep 1; adb shell wm dismiss-keyguard; check F1b "screen off and on: still locked" "$(is_top $GATE 4)"
 N=$(photos | awk '$5>2000' | wc -l); check F2 "photo saved when opened" "$([ "$N" -ge 1 ] && echo OK || echo "NONE:$(photos | tr '\n' ' ' | tr , ' ')")"

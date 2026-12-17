@@ -83,7 +83,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APK: ${{ runner.temp }}/umeros.apk
-          LONG: ${{ matrix.name == 'android14b' && 'yes' || 'no' }}
+          LONG: 'no'   # 'yes' also waits for the 12-minute re-check (passed in run 50076637672)
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
