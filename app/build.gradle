@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
+def ks = System.getenv('HC_KEYSTORE')   // key file made from a GitHub secret at build time
+android {
+    namespace 'com.hamza.hourcheck'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.hamza.hourcheck'
+        minSdk 26
+        targetSdk 34
+        versionCode 100 + run
+        versionName "1.0." + run
+    }
+    if (ks) signingConfigs { rel {
+        storeFile file(ks); keyAlias 'hc'
+        storePassword System.getenv('HC_PASS'); keyPassword System.getenv('HC_PASS')
+    } }
+    buildTypes { release { minifyEnabled false; signingConfig ks ? signingConfigs.rel : signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+dependencies { testImplementation 'junit:junit:4.13.2' }

@@ -1,0 +1,97 @@
+"""Uses the app on a virtual phone like a person would. Fails if any check fails."""
+import re, subprocess, sys, time, os
+PK = 'com.hamza.hourcheck'; OUT = 'out'; os.makedirs(OUT, exist_ok=True)
+fails = []
+def sh(c, check=False):
+    r = subprocess.run(['adb', 'shell', c], capture_output=True, text=True); return r.stdout + r.stderr
+def dump():
+    for _ in range(6):
+        sh('uiautomator dump /sdcard/u.xml')
+        x = sh('cat /sdcard/u.xml')
+        if '<hierarchy' in x: return x
+        time.sleep(1)
+    return ''
+def find(t, x=None):
+    for n in re.findall(r'<node [^>]*>', x or dump()):
+        if re.search(r'(text|content-desc)="[^"]*' + re.escape(t), n):
+            a = list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()))
+            return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+def tap(t, scroll=True):
+    for i in range(6):
+        p = find(t)
+        if p: sh('input tap %d %d' % p); time.sleep(1); return True
+        if scroll: sh('input swipe 540 1500 540 900 300'); time.sleep(1)
+    print('could not find', t); return False
+def shot(n): open(f'{OUT}/{n}.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+def ok(name, c):
+    print(('PASS ' if c else 'FAIL ') + name, flush=True)
+    if not c: fails.append(name); shot('fail-' + re.sub(r'\W+', '-', name)[:40])
+def top(): 
+    return sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
+def waiting(sec=8):
+    for _ in range(sec):
+        if 'CheckActivity' in top(): return True
+        time.sleep(1)
+    return False
+def fire(): sh(f'am broadcast -n {PK}/.AlarmReceiver -a {PK}.FIRE')
+def fields(): return [((int(a)+int(c))//2, (int(b)+int(d))//2) for a,b,c,d in re.findall(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump())]
+
+subprocess.run(['adb', 'root']); time.sleep(4); subprocess.run(['adb', 'wait-for-device'])
+sh('settings put global auto_time 0; settings put global auto_time_zone 0; setprop persist.sys.timezone Asia/Karachi')
+sh('date 121810302026.00'); time.sleep(1); print(sh('date'))
+subprocess.run(['adb', 'install', '-r', f'{OUT}/unsigned-source.apk'], check=True)
+for p in ('POST_NOTIFICATIONS', 'RECORD_AUDIO'): sh(f'pm grant {PK} android.permission.{p}')
+for o in ('SYSTEM_ALERT_WINDOW', 'USE_FULL_SCREEN_INTENT'): sh(f'appops set {PK} {o} allow')
+sh(f'dumpsys deviceidle whitelist +{PK}')
+sh(f'settings put secure enabled_accessibility_services {PK}/{PK}.KeepOpen; settings put secure accessibility_enabled 1')
+sh(f'am start -n {PK}/.MainActivity'); time.sleep(4)
+x = dump(); shot('1-today'); ok('setup is complete after permissions', 'Finish setup' not in x and 'Today' in x)
+tap('Food', False); tap('Oats'); tap('Chicken'); shot('2-food')
+tap('Market', False); x = dump(); shot('3-market'); ok('market list hides food at home', 'Fish' in x and 'Oats' not in x)
+tap('Today', False); tap('Start hourly'); time.sleep(1)
+ok('alarm is set for 11:00', '11:00' in dump())
+ok('system alarm is registered', PK in sh('dumpsys alarm | grep -A3 "Next alarm clock"') or PK in sh('dumpsys alarm | grep ' + PK))
+sh('input keyevent HOME')
+# real alarm at the real hour, not a shortcut
+sh('date 121810592026.45')
+ok('rings by itself at 11:00', waiting(40))
+time.sleep(1); shot('4-check')
+ok('it is playing the chime', 'RingService' in sh(f'dumpsys activity services {PK}'))
+sh('input keyevent HOME'); time.sleep(4); ok('home button brings it back', waiting())
+sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('another app brings it back', waiting())
+sh('input keyevent BACK'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2); ok('back button does not close it', waiting())
+f = fields(); ok('three answer boxes', len(f) >= 3)
+tap('Oats')
+def typ(i, s):
+    f = fields()
+    if len(f) <= i: sh('input swipe 540 1200 540 900 300'); f = fields()
+    sh('input tap %d %d' % f[min(i, len(f) - 1)]); time.sleep(1); sh('input text "' + s.replace(' ', '%s') + '"'); time.sleep(1)
+    if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent BACK'); time.sleep(1)
+typ(1, 'calm and light'); typ(2, 'finished client')
+tap('Energy 4'); x = dump(); shot('5-too-short'); ok('short answer is refused', 'more word' in x)
+tap('Save and unlock'); ok('still locked after a short answer', 'CheckActivity' in top())
+typ(2, ' report and replied to three emails')
+x = dump(); ok('long answer is ready', 'Ready' in x); shot('6-ready')
+tap('Save and unlock'); time.sleep(3); ok('unlocked after saving', 'CheckActivity' not in top())
+ok('chime stopped', 'RingService' not in sh(f'dumpsys activity services {PK}'))
+sh('am start -a android.settings.SETTINGS'); time.sleep(3); ok('phone is free again', 'ettings' in top())
+sh(f'am start -n {PK}/.MainActivity'); time.sleep(3); x = dump(); shot('7-answer'); ok('answer is saved', 'calm and light' in x)
+ok('next food is chicken (at home, not oats)', 'next: Chicken' in x)
+sh(f'am force-stop com.android.settings')
+tap('Review', False); time.sleep(1); x = dump(); shot('8-review'); ok('weekly numbers', '1 answers' in x)
+# call button
+fire(); ok('rings again', waiting()); tap('Make a call'); time.sleep(6); ok('dialer stays open for a call', 'CheckActivity' not in top())
+shot('9-call'); time.sleep(62); ok('comes back when no call is made', waiting(15))
+tap('15 min'); time.sleep(3); ok('15 minute delay unlocks', 'CheckActivity' not in top())
+sh(f'am start -n {PK}/.MainActivity'); time.sleep(3); tap('Today', False); x = dump(); t = re.search(r'Next check-in: [^"]*', x); print(t and t.group(0)); ok('delay sets an earlier check-in', bool(t) and ':00' not in t.group(0))
+# restart while waiting
+fire(); waiting(); subprocess.run(['adb', 'reboot']); time.sleep(10); subprocess.run(['adb', 'wait-for-device'])
+for _ in range(90):
+    if sh('getprop sys.boot_completed').strip() == '1': break
+    time.sleep(2)
+time.sleep(5); sh('input keyevent 82'); ok('comes back after a restart', waiting(60)); shot('10-restart')
+tap('skip this hour'); time.sleep(3); ok('skip for driving or emergency', 'CheckActivity' not in top())
+c = subprocess.run(['adb', 'logcat', '-d', '-b', 'crash'], capture_output=True, text=True).stdout
+ok('no crashes', PK not in c); print(c[-3000:] if PK in c else '')
+open(f'{OUT}/result.txt', 'w').write('FAILED: ' + ', '.join(fails) if fails else 'ALL PASSED')
+print('RESULT:', 'FAILED ' + str(fails) if fails else 'ALL PASSED'); sys.exit(bool(fails))

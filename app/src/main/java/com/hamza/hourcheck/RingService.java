@@ -1,0 +1,69 @@
+package com.hamza.hourcheck;
+
+import android.app.*;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.media.*;
+import android.os.*;
+
+/** Plays the mild chime and keeps the question screen in front until it is answered. */
+public class RingService extends Service {
+    final Handler h = new Handler(Looper.getMainLooper());
+    Chime chime; PowerManager pm; PowerManager.WakeLock wl;
+    long startedAt, lastChime;
+
+    @Override public IBinder onBind(Intent i) { return null; }
+    @Override public void onCreate() {
+        super.onCreate();
+        NotificationChannel ch = new NotificationChannel("check", "Hourly check-in", NotificationManager.IMPORTANCE_HIGH);
+        ch.setSound(null, null); ch.enableVibration(false);
+        getSystemService(NotificationManager.class).createNotificationChannel(ch);
+        pm = getSystemService(PowerManager.class);
+        wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hourcheck:ring");
+        wl.acquire(20 * 60000L);
+        try { chime = new Chime(); } catch (Exception e) { }
+        startedAt = SystemClock.elapsedRealtime();
+    }
+    @Override public int onStartCommand(Intent i, int f, int id) {
+        PendingIntent pi = PendingIntent.getActivity(this, 3, open(), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(this, "check").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("Hourly check-in").setContentText("What did you eat, how do you feel, what did you do?")
+                .setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(pi, true).setContentIntent(pi).setOngoing(true).build();
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(1, n);
+        h.removeCallbacks(tick); h.post(tick);
+        return START_STICKY;
+    }
+    Intent open() { return new Intent(this, CheckActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); }
+
+    static boolean onCall(android.content.Context c) {
+        int m = c.getSystemService(AudioManager.class).getMode();
+        return m == AudioManager.MODE_RINGTONE || m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION
+                || System.currentTimeMillis() < P.callUntil;
+    }
+
+    final Runnable tick = new Runnable() { public void run() {
+        if (!P.ringing(RingService.this)) { stopSelf(); return; }
+        long now = SystemClock.elapsedRealtime();
+        if (onCall(RingService.this)) { if (chime != null) chime.quiet(); }   // calls come first
+        else {
+            boolean writing = P.listening || System.currentTimeMillis() - P.typedAt < 15000;
+            long every = now - startedAt < 10 * 60000L ? 6000 : 60000;        // calmer after 10 minutes, but it doesn't stop
+            boolean due = now - lastChime >= every;
+            if (due && !writing) {
+                lastChime = now;
+                if (chime != null) chime.play();
+                try { getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(150, 80),
+                        new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()); } catch (Exception e) { }
+            }
+            if (!P.onScreen && (pm.isInteractive() || due)) try { startActivity(open()); } catch (Exception e) { }
+        }
+        h.postDelayed(this, 1000);
+    } };
+    @Override public void onDestroy() {
+        h.removeCallbacks(tick);
+        if (chime != null) chime.free();
+        if (wl.isHeld()) wl.release();
+        super.onDestroy();
+    }
+}
