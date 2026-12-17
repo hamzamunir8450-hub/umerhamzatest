@@ -36,10 +36,19 @@ public class RingService extends Service {
     }
     Intent open() { return new Intent(this, CheckActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); }
 
+    static boolean dialing() { return System.currentTimeMillis() < P.callUntil; }
+    /** A muted alarm volume is lifted to a low 30%, so it stays mild but can be heard. */
+    void audible() {
+        try {
+            AudioManager a = getSystemService(AudioManager.class);
+            int low = Math.max(1, Math.round(a.getStreamMaxVolume(AudioManager.STREAM_ALARM) * 0.3f));
+            if (a.getStreamVolume(AudioManager.STREAM_ALARM) < low) a.setStreamVolume(AudioManager.STREAM_ALARM, low, 0);
+        } catch (Exception e) { }
+    }
     static boolean onCall(android.content.Context c) {
         int m = c.getSystemService(AudioManager.class).getMode();
         return m == AudioManager.MODE_RINGTONE || m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION
-                || System.currentTimeMillis() < P.callUntil;
+                || dialing();
     }
 
     final Runnable tick = new Runnable() { public void run() {
@@ -52,6 +61,7 @@ public class RingService extends Service {
             boolean due = now - lastChime >= every;
             if (due && !writing) {
                 lastChime = now;
+                audible();
                 if (chime != null) chime.play();
                 try { getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(150, 80),
                         new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()); } catch (Exception e) { }

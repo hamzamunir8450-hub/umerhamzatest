@@ -16,7 +16,7 @@ public class CheckActivity extends Activity {
     final EditText[] box = new EditText[3];
     final Button[] en = new Button[5];
     Button save, speak; TextView status;
-    int energy; SpeechRecognizer sr;
+    int energy; SpeechRecognizer sr; org.json.JSONObject last;
     final Handler h = new Handler(Looper.getMainLooper());
 
     @Override protected void onCreate(Bundle b) {
@@ -24,6 +24,7 @@ public class CheckActivity extends Activity {
         setShowWhenLocked(true); setTurnScreenOn(true);
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, () -> { });
         if (!P.ringing(this)) { finish(); return; }
+        for (org.json.JSONObject o : P.since(this, P.dayStart(1))) if ("check".equals(o.optString("kind"))) last = o;
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL); l.setPadding(Ui.dp(this, 20), Ui.dp(this, 18), Ui.dp(this, 20), Ui.dp(this, 24));
         l.addView(Ui.text(this, "Pause. How was the last hour?", 24, Ui.INK, true));
@@ -70,15 +71,29 @@ public class CheckActivity extends Activity {
         sn.setEnabled(left > 0); sn.setAlpha(left > 0 ? 1 : .5f);
         l.addView(sn, Ui.lp(this, 10));
         l.addView(Ui.button(this, "Make a call", false, v -> call()), Ui.lp(this, 10));
-        l.addView(Ui.button(this, "Driving or emergency: skip this hour", false, v -> {
-            P.add(this, "skip", "", "", "Skipped (driving or emergency)", 0); P.stop(this); done(null);
-        }), Ui.lp(this, 10));
+        int sk = P.skipsLeft(this);
+        Button skip = Ui.button(this, sk > 0 ? "Driving or emergency: skip this hour (" + sk + " left)" : "Driving or emergency: hold 20 seconds", false, v -> {
+            if (sk > 0) { P.skip(this); done(null); }
+        });
+        // Over the limit it stays possible, because nobody should type while driving, but it is slow and it shows in the review.
+        if (sk == 0) skip.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                v.getParent().requestDisallowInterceptTouchEvent(true);
+                h.postDelayed(slowSkip, 20000); skip.setText("Keep holding...");
+            } else if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                h.removeCallbacks(slowSkip); skip.setText("Driving or emergency: hold 20 seconds");
+            }
+            return true;
+        });
+        l.addView(skip, Ui.lp(this, 10));
 
         ScrollView s = new ScrollView(this);
         s.setBackgroundColor(Ui.BG); s.setFillViewport(true); Ui.insets(s); s.addView(l);
         setContentView(s);
         refresh();
     }
+
+    final Runnable slowSkip = () -> { P.skip(this); done(null); };
 
     /** Foods at home: tap to add to the answer. */
     View chips() {
@@ -96,9 +111,16 @@ public class CheckActivity extends Activity {
         return hs;
     }
     String t(int i) { return box[i].getText().toString().trim(); }
+    String problem() {
+        String p = Logic.problem(t(0), t(1), t(2), energy);
+        if (p != null) return p;
+        org.json.JSONObject o = last;
+        return o != null && Logic.repeated(t(0), t(1), t(2), o.optString("ate"), o.optString("feel"), o.optString("did"))
+                ? "You wrote the same last time. What was different?" : null;
+    }
     void refresh() {
         if (save == null) return;
-        String p = Logic.problem(t(0), t(1), t(2), energy);
+        String p = problem();
         status.setText(p == null ? "Ready" : p);
         save.setEnabled(p == null); save.setAlpha(p == null ? 1 : .45f);
         for (int i = 0; i < 5; i++) {
@@ -108,7 +130,7 @@ public class CheckActivity extends Activity {
         }
     }
     void save() {
-        if (Logic.problem(t(0), t(1), t(2), energy) != null) return;
+        if (problem() != null) return;
         P.add(this, "check", t(0), t(1), t(2), energy);
         P.sp(this).edit().remove("draft0").remove("draft1").remove("draft2").commit();
         P.stop(this);
@@ -159,6 +181,6 @@ public class CheckActivity extends Activity {
         h.postDelayed(this, 1000);
     } };
     @Override protected void onResume() { super.onResume(); P.onScreen = true; h.post(watch); }
-    @Override protected void onPause() { super.onPause(); P.onScreen = false; stopListening(); h.removeCallbacks(watch); }
+    @Override protected void onPause() { super.onPause(); P.onScreen = false; stopListening(); h.removeCallbacks(watch); h.removeCallbacks(slowSkip); }
     @Override public void onBackPressed() { }
 }

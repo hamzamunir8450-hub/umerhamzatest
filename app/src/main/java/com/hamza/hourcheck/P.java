@@ -8,9 +8,9 @@ import org.json.*;
 
 /** Saved data (only on this phone) and the alarm schedule. */
 public class P {
-    public static final int SNOOZES = 3;
+    public static final int SNOOZES = 3, SKIPS = 2;
     public static volatile boolean onScreen, listening;
-    public static volatile long callUntil, typedAt;
+    public static volatile long callUntil, typedAt, setupUntil;
 
     public static SharedPreferences sp(Context c) { return c.getSharedPreferences("hc", Context.MODE_PRIVATE); }
     public static int start(Context c) { return sp(c).getInt("start", 8); }
@@ -129,8 +129,27 @@ public class P {
     }
     public static void stop(Context c) {
         sp(c).edit().putBoolean("ringing", false).commit();
+        sp(c).edit().putLong("settled", System.currentTimeMillis()).commit();
         c.stopService(new Intent(c, RingService.class));
         schedule(c);
+    }
+    /** Ring again if a check-in was missed because the phone was off or the app was killed. */
+    public static void catchUp(Context c) {
+        if (!on(c)) return;
+        SharedPreferences s = sp(c);
+        if (ringing(c) || Logic.overdue(System.currentTimeMillis(), start(c), end(c), s.getLong("settled", 0), s.getLong("snooze", 0))) ring(c);
+    }
+    public static int exit(Context c) { return Logic.exit(System.currentTimeMillis(), sp(c).getLong("exitAsked", 0)); }
+    /** Settings pages that could stop the app are closed while it is on. */
+    public static boolean guarded(Context c) { return on(c) && exit(c) != 2 && System.currentTimeMillis() > setupUntil; }
+    public static int skipsLeft(Context c) {
+        return day(System.currentTimeMillis()).equals(sp(c).getString("skDay", "")) ? Math.max(0, SKIPS - sp(c).getInt("skUsed", 0)) : SKIPS;
+    }
+    public static void skip(Context c) {
+        boolean extra = skipsLeft(c) == 0;
+        sp(c).edit().putString("skDay", day(System.currentTimeMillis())).putInt("skUsed", SKIPS - skipsLeft(c) + 1).commit();
+        add(c, "skip", "", "", extra ? "Extra skip (over the daily limit)" : "Skipped (driving or emergency)", 0);
+        stop(c);
     }
     public static int snoozesLeft(Context c) {
         return day(System.currentTimeMillis()).equals(sp(c).getString("snDay", "")) ? Math.max(0, SNOOZES - sp(c).getInt("snUsed", 0)) : SNOOZES;

@@ -47,4 +47,26 @@ public class LogicTest {
         assertFalse(Logic.mentions("goats", "Oats"));
         assertTrue(Logic.mentions("one whole-wheat roti", "Whole wheat roti"));
     }
+    @Test public void missedWhilePhoneWasOff() {
+        assertTrue(Logic.overdue(t(18, 11, 20), 8, 22, t(18, 10, 5), 0));
+        assertFalse(Logic.overdue(t(18, 11, 20), 8, 22, t(18, 11, 2), 0));
+        assertFalse(Logic.overdue(t(18, 7, 30), 8, 22, t(17, 22, 5), 0));
+        assertFalse(Logic.overdue(t(18, 23, 5), 8, 22, t(18, 20, 5), 0));
+        assertFalse(Logic.overdue(t(18, 11, 10), 8, 22, t(18, 11, 2), t(18, 11, 17)));
+        assertTrue(Logic.overdue(t(18, 11, 18), 8, 22, t(18, 11, 2), t(18, 11, 17)));
+    }
+    @Test public void turningOffTakesADay() {
+        long a = t(18, 11, 0);
+        assertEquals(0, Logic.exit(a, 0)); assertEquals(1, Logic.exit(a + 1, a));
+        assertEquals(1, Logic.exit(t(19, 10, 59), a)); assertEquals(2, Logic.exit(t(19, 11, 0), a)); assertEquals(0, Logic.exit(t(19, 13, 0), a));
+    }
+    @Test public void cheatsAreCaught() {
+        assertNotNull(Logic.problem("food food food food", "good good good good", "work work work work", 3));
+        assertTrue(Logic.repeated("oats", "fine", "Sent the report!", "eggs", "ok", "sent  the report!"));
+        assertFalse(Logic.repeated("oats", "fine", "sent the report", "oats", "fine", "called a client"));
+        assertTrue(Logic.isEscapePage("app info\nhour check\nuninstall\nforce stop"));
+        assertTrue(Logic.isEscapePage("use 24-hour format"));
+        assertFalse(Logic.isEscapePage("app info\ncalculator\nuninstall\nforce stop"));
+        assertFalse(Logic.isEscapePage("do you want to update this app?\nhour check\nupdate"));
+    }
 }

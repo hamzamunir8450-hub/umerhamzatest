@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab", tab); }
     @Override protected void onResume() {
         super.onResume();
-        if (P.ringing(this)) P.ring(this); else P.schedule(this);
+        P.catchUp(this); P.schedule(this);
         show();
     }
     void add(View v, int top) { body.addView(v, Ui.lp(this, top)); }
@@ -62,7 +62,13 @@ public class MainActivity extends Activity {
             for (String[] n : need) c.addView(Ui.button(this, n[1], false, v -> fix(n[0])), Ui.lp(this, 8));
             add(c, 16);
         }
-        if (!P.on(this)) add(Ui.button(this, "Start hourly check-ins", true, v -> { P.sp(this).edit().putBoolean("on", true).commit(); P.schedule(this); show(); }), 16);
+        if (!P.on(this)) add(Ui.button(this, "Start hourly check-ins", true, v -> {
+            if (!need.isEmpty()) { Toast.makeText(this, "Finish the setup steps first", Toast.LENGTH_LONG).show(); return; }
+            new AlertDialog.Builder(this).setTitle("Start and lock?").setMessage("After this you can't switch it off at once. Turning it off takes a 24-hour wait. Calls always work.")
+                    .setNegativeButton("Not yet", null).setPositiveButton("Start", (d, w) -> {
+                        P.sp(this).edit().putBoolean("on", true).putLong("settled", System.currentTimeMillis()).putLong("exitAsked", 0).putLong("snooze", 0).commit(); P.schedule(this); show();
+                    }).show();
+        }), 16);
         LinearLayout n = Ui.card(this);
         n.addView(Ui.text(this, P.nextFood(this), 18, Ui.GREEN, true));
         add(n, 16);
@@ -77,8 +83,23 @@ public class MainActivity extends Activity {
             add(c, 10);
         }
         add(Ui.button(this, "Hours: " + hr(P.start(this)) + " to " + hr(P.end(this)), false, v -> hours()), 20);
-        if (P.on(this)) add(Ui.button(this, "Turn off check-ins", false, v -> new AlertDialog.Builder(this).setMessage("Turn off the hourly check-ins?")
-                .setNegativeButton("Keep on", null).setPositiveButton("Turn off", (d, w) -> { P.sp(this).edit().putBoolean("on", false).commit(); P.schedule(this); show(); }).show()), 10);
+        if (P.on(this)) turnOff();
+    }
+    void turnOff() {
+        int x = P.exit(this); long asked = P.sp(this).getLong("exitAsked", 0);
+        if (x == 0) add(Ui.button(this, "Ask to turn off (24-hour wait)", false, v -> new AlertDialog.Builder(this)
+                .setMessage("You can turn it off 24 hours from now. Until then the check-ins go on.").setNegativeButton("Keep going", null)
+                .setPositiveButton("Ask", (d, w) -> { P.sp(this).edit().putLong("exitAsked", System.currentTimeMillis()).commit(); show(); }).show()), 10);
+        else {
+            if (x == 1) add(Ui.text(this, "You can turn it off at " + P.fmt(asked + 24 * 3600000L, "EEE h:mm a") + ", for 2 hours.", 15, Ui.GREY, false), 12);
+            else add(Ui.button(this, "Turn off check-ins now", false, v -> {
+                P.sp(this).edit().putBoolean("on", false).putLong("exitAsked", 0).putBoolean("ringing", false).commit();
+                stopService(new Intent(this, RingService.class)); P.schedule(this);
+                try { getSystemService(android.app.admin.DevicePolicyManager.class).removeActiveAdmin(new ComponentName(this, Admin.class)); } catch (Exception e) { }
+                show();
+            }), 10);
+            add(Ui.button(this, "Cancel, keep going", true, v -> { P.sp(this).edit().putLong("exitAsked", 0).commit(); show(); }), 10);
+        }
     }
     static String hr(int h) { return (h % 12 == 0 ? 12 : h % 12) + (h < 12 ? " AM" : " PM"); }
     void hours() {
@@ -86,6 +107,8 @@ public class MainActivity extends Activity {
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER); r.addView(a); r.addView(Ui.text(this, "  to  ", 16, Ui.INK, false)); r.addView(z);
         new AlertDialog.Builder(this).setTitle("First and last check-in").setView(r).setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
             if (a.getValue() > z.getValue()) { Toast.makeText(this, "The last hour must be after the first", Toast.LENGTH_LONG).show(); return; }
+            if (P.on(this) && P.exit(this) != 2 && (a.getValue() > P.start(this) || z.getValue() < P.end(this))) {
+                Toast.makeText(this, "While it's on you can add hours, not remove them", Toast.LENGTH_LONG).show(); return; }
             P.sp(this).edit().putInt("start", a.getValue()).putInt("end", z.getValue()).commit(); P.schedule(this); show();
         }).show();
     }
@@ -105,9 +128,11 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) l.add(new String[]{"m", "Allow the microphone (to speak answers)"});
         String a = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         if (a == null || !a.contains(getPackageName() + "/")) l.add(new String[]{"a", "Turn on \"Hour Check lock\" in Accessibility"});
+        if (!getSystemService(android.app.admin.DevicePolicyManager.class).isAdminActive(new ComponentName(this, Admin.class))) l.add(new String[]{"u", "Protect from uninstalling"});
         return l;
     }
     void fix(String k) {
+        P.setupUntil = System.currentTimeMillis() + 120000;   // the setup pages stay open for 2 minutes
         Uri u = Uri.parse("package:" + getPackageName());
         try {
             switch (k) {
@@ -122,6 +147,9 @@ public class MainActivity extends Activity {
                 case "o": startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, u)); break;
                 case "f": startActivity(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", u)); break;
                 case "b": startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, u)); break;
+                case "u": startActivity(new Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                        .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, Admin.class))
+                        .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Hour Check from being uninstalled in one tap. It gets no other powers.")); break;
                 case "a": startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); break;
             }
         } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }

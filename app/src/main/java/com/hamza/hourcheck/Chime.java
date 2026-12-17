@@ -2,7 +2,7 @@ package com.hamza.hourcheck;
 
 import android.media.*;
 
-/** Two soft bell notes. Never changes the phone's own volume. */
+/** Two soft bell notes. */
 public class Chime {
     AudioTrack t;
     Chime() {

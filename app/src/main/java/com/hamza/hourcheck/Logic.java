@@ -29,7 +29,8 @@ public class Logic {
         if (words(did) == 0) return "Write what you did";
         List<String> all = wordList(ate + " " + feel + " " + did);
         if (all.size() < MIN_WORDS) return (MIN_WORDS - all.size()) + " more word" + (MIN_WORDS - all.size() == 1 ? "" : "s");
-        if (new HashSet<>(all).size() < MIN_WORDS / 2) return "Please write real words";
+        if (new HashSet<>(all).size() < 8) return "Use different words, not the same ones again";
+        if (words(did) < 3) return "Say a little more about what you did";
         if (energy < 1) return "Tap your energy, 1 to 5";
         return null;
     }
@@ -51,6 +52,39 @@ public class Logic {
             n = at(k.getTimeInMillis(), start);
         }
         return snooze > now && snooze < n ? snooze : n;
+    }
+
+    /** The last full hour that should have rung today, or 0 if none yet. */
+    public static long previous(long now, int start, int end) {
+        long p = 0;
+        for (int h = start; h <= end; h++) if (at(now, h) <= now) p = at(now, h);
+        return p;
+    }
+    /** True when a check-in was due but never shown (phone was off, app was killed). */
+    public static boolean overdue(long now, int start, int end, long settled, long snooze) {
+        if (snooze > now) return false;
+        long p = previous(now, start, end);
+        if (p == 0 || now >= at(now, end) + 3600000L) return false;
+        return p > settled || (snooze > settled && snooze <= now);
+    }
+    /** Turning off: 0 = not asked, 1 = waiting 24 hours, 2 = may turn off now (for 2 hours). */
+    public static int exit(long now, long asked) {
+        if (asked == 0 || now < asked || now >= asked + 26 * 3600000L) return 0;
+        return now < asked + 24 * 3600000L ? 1 : 2;
+    }
+    static String norm(String s) { return String.join(" ", wordList(s)); }
+    /** The same "what I did" or the same whole answer as last time is not accepted. */
+    public static boolean repeated(String ate, String feel, String did, String a0, String f0, String d0) {
+        return !norm(did).isEmpty() && norm(did).equals(norm(d0));
+    }
+    /** Settings pages that could switch the app off. The text is the page's own words, lower case. */
+    public static boolean isEscapePage(String page) {
+        if (page.contains("24-hour format")) return true;                 // changing the clock
+        if (!page.contains("hour check")) return false;
+        for (String w : new String[]{"force stop", "uninstall", "clear storage", "clear data", "clear all data", "deactivate", "remove work",
+                "use hour check lock", "hour check lock shortcut", "stop hour check", "turn off hour check", "display over other apps", "appear on top"})
+            if (page.contains(w)) return true;
+        return false;
     }
 
     /** An unanswered check-in closes one hour after the last one, so it never rings through the night. */
