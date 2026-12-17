@@ -6,7 +6,7 @@ on:
     inputs:
       ref:
         description: 'Umer OS branch'
-        default: 'fatima-photo-lock'
+        default: 'fatima-face-check'
 
 permissions:
   contents: write   # only for the DRAFT release and the results branch
@@ -33,15 +33,17 @@ jobs:
           grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | awk -F'"' '{t+=$2;f+=$6;e+=$8} END {print "UNIT TESTS: " t " run, " f " failed, " e " errors"}'
           A=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2
           echo "main app camera permission lines: $($A dump permissions app/build/outputs/apk/release/app-release.apk | grep -c 'permission.CAMERA' || true)"
-          $A dump badging app/build/outputs/apk/fatima/app-fatima.apk | grep -E "^package|application-label:|permission.CAMERA"
+          $A dump badging app/build/outputs/apk/fatima/app-fatima.apk | grep -E "^package|application-label:|permission.CAMERA|native-code"
+          echo "main app face files: $(unzip -l app/build/outputs/apk/release/app-release.apk | grep -ciE 'opencv|onnx' || true)"
+          echo "Fatima face files: $(unzip -l app/build/outputs/apk/fatima/app-fatima.apk | grep -ciE 'opencv|onnx' || true)"
       - name: APK into a private draft release
         working-directory: app-src/UmerOS-App
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/fatima/app-fatima.apk "$RUNNER_TEMP/Fatima-v2.67-3.apk"
+          cp app/build/outputs/apk/fatima/app-fatima.apk "$RUNNER_TEMP/Fatima-v2.68.apk"
           TAG="fatima-run-${{ github.run_id }}"
-          gh release create "$TAG" -R ${{ github.repository }} --draft --title "Fatima edition (private draft)" --notes "Built from ${{ inputs.ref }}." "$RUNNER_TEMP/Fatima-v2.67-3.apk"
+          gh release create "$TAG" -R ${{ github.repository }} --draft --title "Fatima edition (private draft)" --notes "Built from ${{ inputs.ref }}." "$RUNNER_TEMP/Fatima-v2.68.apk"
       - name: Remove the app copy
         if: always()
         run: rm -rf app-src
@@ -81,6 +83,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           APK: ${{ runner.temp }}/umeros.apk
+          LONG: ${{ matrix.name == 'android14b' && 'yes' || 'no' }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
