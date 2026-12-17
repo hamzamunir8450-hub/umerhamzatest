@@ -77,6 +77,7 @@ ok('it is playing the chime', 'RingService' in sh(f'dumpsys activity services {P
 sh('input keyevent HOME'); time.sleep(4); ok('home button brings it back', waiting())
 sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('another app brings it back', waiting())
 sh('input keyevent BACK'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2); ok('back button does not close it', waiting())
+time.sleep(6); x = dump(); shot('4b-check'); ok('nothing covers the questions', 'Pause. How was' in x)
 f = fields(); ok('three answer boxes', len(f) >= 3)
 tap('Oats')
 def typ(i, s):

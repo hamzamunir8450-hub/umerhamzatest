@@ -10,7 +10,7 @@ import android.os.*;
 public class RingService extends Service {
     final Handler h = new Handler(Looper.getMainLooper());
     Chime chime; PowerManager pm; PowerManager.WakeLock wl;
-    long startedAt, lastChime;
+    long startedAt, lastChime; boolean quiet;
 
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public void onCreate() {
@@ -18,6 +18,7 @@ public class RingService extends Service {
         NotificationChannel ch = new NotificationChannel("check", "Hourly check-in", NotificationManager.IMPORTANCE_HIGH);
         ch.setSound(null, null); ch.enableVibration(false);
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("quiet", "Check-in is open", NotificationManager.IMPORTANCE_LOW));
         pm = getSystemService(PowerManager.class);
         wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hourcheck:ring");
         wl.acquire(20 * 60000L);
@@ -25,14 +26,20 @@ public class RingService extends Service {
         startedAt = SystemClock.elapsedRealtime();
     }
     @Override public int onStartCommand(Intent i, int f, int id) {
-        PendingIntent pi = PendingIntent.getActivity(this, 3, open(), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, "check").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("Hourly check-in").setContentText("What did you eat, how do you feel, what did you do?")
-                .setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(pi, true).setContentIntent(pi).setOngoing(true).build();
+        Notification n = note(false); quiet = false;
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
         h.removeCallbacks(tick); h.post(tick);
         return START_STICKY;
+    }
+    /** Loud version opens the question screen; the quiet one replaces it so nothing covers the questions. */
+    Notification note(boolean calm) {
+        PendingIntent pi = PendingIntent.getActivity(this, 3, open(), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = new Notification.Builder(this, calm ? "quiet" : "check").setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("Hourly check-in").setContentText("What did you eat, how do you feel, what did you do?")
+                .setContentIntent(pi).setOngoing(true);
+        if (!calm) b.setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(pi, true);
+        return b.build();
     }
     Intent open() { return new Intent(this, CheckActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); }
 
@@ -54,6 +61,7 @@ public class RingService extends Service {
     final Runnable tick = new Runnable() { public void run() {
         if (!P.ringing(RingService.this)) { stopSelf(); return; }
         long now = SystemClock.elapsedRealtime();
+        if (P.onScreen && !quiet) { quiet = true; getSystemService(NotificationManager.class).notify(1, note(true)); }
         if (onCall(RingService.this)) { if (chime != null) chime.quiet(); }   // calls come first
         else {
             boolean writing = P.listening || System.currentTimeMillis() - P.typedAt < 15000;
