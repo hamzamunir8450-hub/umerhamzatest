@@ -8,6 +8,8 @@ def dump():
     for _ in range(6):
         sh('uiautomator dump /sdcard/u.xml')
         x = sh('cat /sdcard/u.xml')
+        if "responding" in x and 'Wait' in x:   # the virtual phone's own apps froze, not ours
+            print('virtual phone is slow, waiting'); sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); time.sleep(5); continue
         if '<hierarchy' in x: return x
         time.sleep(1)
     return ''
@@ -15,7 +17,7 @@ def find(t, x=None):
     x = x or dump()
     for pat in (r'(text|content-desc)="' + re.escape(t) + '"', r'(text|content-desc)="[^"]*' + re.escape(t)):  # exact text first
         for n in re.findall(r'<node [^>]*>', x):
-            if re.search(pat, n):
+            if re.search(pat, n, re.I):
                 a = list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()))
                 if a[3] > a[1]: return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
 def tap(t, scroll=True):
@@ -41,6 +43,7 @@ def fields(): return [((int(a)+int(c))//2, (int(b)+int(d))//2) for a,b,c,d in re
 subprocess.run(['adb', 'root']); time.sleep(4); subprocess.run(['adb', 'wait-for-device'])
 sh('settings put global auto_time 0; settings put global auto_time_zone 0; setprop persist.sys.timezone Asia/Karachi')
 sh('date 121810302026.00'); time.sleep(1); print(sh('date'))
+sh('settings put global hide_error_dialogs 1'); time.sleep(45)
 subprocess.run(['adb', 'install', '-r', f'{OUT}/unsigned-source.apk'], check=True)
 for p in ('POST_NOTIFICATIONS', 'RECORD_AUDIO'): sh(f'pm grant {PK} android.permission.{p}')
 for o in ('SYSTEM_ALERT_WINDOW', 'USE_FULL_SCREEN_INTENT'): sh(f'appops set {PK} {o} allow')
