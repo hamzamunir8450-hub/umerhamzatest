@@ -1,0 +1,26 @@
+test,what,expected_s,actual_s,diff_s,result
+F22,app asks for Hamza's face when none is saved,,OK,,PASS
+F26,Back from that page shows the main screen,,OK,,PASS
+F1,Instagram: password screen comes,,OK,,PASS
+F1b,screen off and on: still locked,,OK,,PASS
+F2,photo saved when opened,,OK,,PASS
+F3,wrong password: stays locked,,OK,,PASS
+F4,photo saved on wrong password,,OK,,PASS
+F5,Back does not open Instagram,,OK,,PASS
+F6,asks again next time,,OK,,PASS
+F23,face check, no face seen: password needed,,OK,,PASS
+F24,photo kept after the face check,,OK,,PASS
+F25,face library and models work (no camera/face errors),,OK,,PASS
+F7,right password opens Instagram,,OK,,PASS
+F8,Facebook also open in the 12 minutes,,OK,,PASS
+F9,app set to 0 is still blocked,,OK,,PASS
+F10,foodpanda: no password,,OK,,PASS
+F11,WhatsApp: no password,,OK,,PASS
+F12,Instagram still open,,OK,,PASS
+F20,main screen opens,,OK,,PASS
+F21,its button opens the photos page,,OK,,PASS
+F18,photos: wrong password refused,,OK,,PASS
+F19,photos: Fatima's password shows them,,OK,,PASS
+F14,camera permission off: still locked,,OK,,PASS
+F15,uninstall refused,,OK,,PASS
+F16,no crash,,OK,,PASS
