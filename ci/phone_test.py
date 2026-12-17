@@ -112,6 +112,7 @@ for _ in range(90):
     time.sleep(2)
 time.sleep(5); sh('input keyevent 82'); ok('comes back after a restart', waiting(60)); shot('10-restart')
 tap('skip this hour'); time.sleep(3); ok('skip for driving or emergency', 'CheckActivity' not in top())
+subprocess.run(['adb', 'root']); time.sleep(5); subprocess.run(['adb', 'wait-for-device']); print(sh('id; date'))
 # killed app and a missed hour: opening the phone later still asks
 fire(); waiting(); tap('skip this hour'); time.sleep(2)
 fire(); waiting(); ok('after 2 skips it needs a 20 second hold', bool(find('hold 20 seconds')) or tap('hold 20 seconds'))
