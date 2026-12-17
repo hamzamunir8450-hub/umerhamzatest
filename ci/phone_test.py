@@ -12,10 +12,12 @@ def dump():
         time.sleep(1)
     return ''
 def find(t, x=None):
-    for n in re.findall(r'<node [^>]*>', x or dump()):
-        if re.search(r'(text|content-desc)="[^"]*' + re.escape(t), n):
-            a = list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()))
-            return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+    x = x or dump()
+    for pat in (r'(text|content-desc)="' + re.escape(t) + '"', r'(text|content-desc)="[^"]*' + re.escape(t)):  # exact text first
+        for n in re.findall(r'<node [^>]*>', x):
+            if re.search(pat, n):
+                a = list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()))
+                if a[3] > a[1]: return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
 def tap(t, scroll=True):
     for i in range(6):
         p = find(t)
