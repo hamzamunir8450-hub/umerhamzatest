@@ -124,7 +124,10 @@ p = find('hold 20 seconds'); ok('driving needs a 20 second hold', bool(p))
 if p: sh('input swipe %d %d %d %d 5000' % (p + p)); time.sleep(1); ok('short hold does not skip', 'CheckActivity' in top()); sh('input swipe %d %d %d %d 21500' % (p + p)); time.sleep(2)
 ok('long hold skips', 'CheckActivity' not in top())
 # killed app and a missed hour: opening the phone later still asks
-sh(f'am force-stop {PK}'); print('before:', sh('date')); sh('date 121813102026.00'); print('after:', sh('date'))
+sh(f'am force-stop {PK}'); print('before:', sh('date')); import datetime as _d
+n = _d.datetime.strptime(sh('date +%Y%m%d%H%M%S').strip(), '%Y%m%d%H%M%S') + _d.timedelta(minutes=70)
+if n.hour >= 22 or n.hour < 9: n = n.replace(hour=13, minute=10) + _d.timedelta(days=1)   # stay inside the check-in hours
+sh('date ' + n.strftime('%m%d%H%M%Y.%S')); print('after:', sh('date'))
 print(sh(f"cat /data/data/{PK}/shared_prefs/hc.xml | grep -E 'settled|snooze|ringStart|\"on\"|start|end'"))
 sh(f'am start -n {PK}/.MainActivity'); w = waiting(15)
 if not w: print(top(), sh('dumpsys audio | grep -m3 -i mode'))
