@@ -9,7 +9,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode 100 + run
-        versionName "1.1." + run
+        versionName "1.2." + run
     }
     if (ks) signingConfigs { rel {
         storeFile file(ks); keyAlias 'hc'

@@ -148,7 +148,7 @@ public class P {
     public static void skip(Context c) {
         boolean extra = skipsLeft(c) == 0;
         sp(c).edit().putString("skDay", day(System.currentTimeMillis())).putInt("skUsed", SKIPS - skipsLeft(c) + 1).commit();
-        add(c, "skip", "", "", extra ? "Extra skip (over the daily limit)" : "Skipped (driving or emergency)", 0);
+        add(c, "skip", "", "", "Skipped: driving (held 20 seconds)", 0);
         stop(c);
     }
     public static int snoozesLeft(Context c) {

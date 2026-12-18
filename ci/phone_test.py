@@ -97,29 +97,32 @@ sh(f'am start -n {PK}/.MainActivity'); time.sleep(3); x = dump(); shot('7-answer
 ok('next food is chicken (at home, not oats)', 'next: Chicken' in x)
 sh(f'am force-stop com.android.settings')
 tap('Review', False); time.sleep(1); x = dump(); shot('8-review'); ok('weekly numbers', '1 answers' in x)
-# call button
-fire(); ok('rings again', waiting()); tap('Make a call'); time.sleep(6); ok('dialer stays open for a call', 'CheckActivity' not in top())
-shot('9-call'); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('call button cannot open other apps', waiting())
-tap('Make a call'); time.sleep(70); ok('comes back when no call is made', waiting(15))
-tap('15 min'); time.sleep(3); ok('15 minute delay unlocks', 'CheckActivity' not in top())
-sh(f'am start -n {PK}/.MainActivity'); time.sleep(3); tap('Today', False); x = dump(); t = re.search(r'Next check-in: [^"]*', x); print(t and t.group(0)); ok('delay sets an earlier check-in', bool(t) and ':00' not in t.group(0))
+# no delay or free skip any more
+fire(); ok('rings again', waiting()); x = dump(); shot('9-check')
+ok('no 15 minute delay button', '15 min' not in x and 'skip this hour' not in x)
+# incoming call: the phone is free during the call, the questions come back after
+subprocess.run(['adb', 'emu', 'gsm', 'call', '03001234567']); time.sleep(8); t = top(); print(t); shot('9b-incoming')
+ok('incoming call is not blocked', 'CheckActivity' not in t)
+subprocess.run(['adb', 'emu', 'gsm', 'accept', '03001234567']); time.sleep(6); ok('call stays open while talking', 'CheckActivity' not in top())
+subprocess.run(['adb', 'emu', 'gsm', 'cancel', '03001234567']); time.sleep(4); sh('input keyevent HOME'); ok('questions come back after the call', waiting(15))
+# emergency call button
+tap('Emergency call'); time.sleep(6); x = dump(); ok('dialer opens with 1122', 'CheckActivity' not in top() and '1122' in x); shot('9c-emergency')
+sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('call button cannot open other apps', waiting())
 # the same answer twice
-fire(); waiting(); tap('Oats'); typ(1, 'calm and light'); typ(2, 'finished client report and replied to three emails'); tap('Energy 4')
+tap('Oats'); typ(1, 'calm and light'); typ(2, 'finished client report and replied to three emails'); tap('Energy 4')
 ok('same answer twice is refused', 'same last time' in dump()); tap('Save and unlock'); ok('still locked after a copied answer', 'CheckActivity' in top())
 # restart while waiting
-fire(); waiting(); subprocess.run(['adb', 'reboot']); time.sleep(10); subprocess.run(['adb', 'wait-for-device'])
+subprocess.run(['adb', 'reboot']); time.sleep(10); subprocess.run(['adb', 'wait-for-device'])
 for _ in range(90):
     if sh('getprop sys.boot_completed').strip() == '1': break
     time.sleep(2)
 time.sleep(5); sh('input keyevent 82'); ok('comes back after a restart', waiting(60)); shot('10-restart')
-tap('skip this hour'); time.sleep(3); ok('skip for driving or emergency', 'CheckActivity' not in top())
 subprocess.run(['adb', 'root']); time.sleep(5); subprocess.run(['adb', 'wait-for-device']); print(sh('id; date'))
-# killed app and a missed hour: opening the phone later still asks
-fire(); waiting(); tap('skip this hour'); time.sleep(2)
-fire(); waiting(); ok('after 2 skips it needs a 20 second hold', bool(find('hold 20 seconds')) or tap('hold 20 seconds'))
-p = find('hold 20 seconds')
+# driving: only a 20 second hold
+p = find('hold 20 seconds'); ok('driving needs a 20 second hold', bool(p))
 if p: sh('input swipe %d %d %d %d 5000' % (p + p)); time.sleep(1); ok('short hold does not skip', 'CheckActivity' in top()); sh('input swipe %d %d %d %d 21500' % (p + p)); time.sleep(2)
 ok('long hold skips', 'CheckActivity' not in top())
+# killed app and a missed hour: opening the phone later still asks
 sh(f'am force-stop {PK}'); sh('date 121813102026.00'); sh(f'am start -n {PK}/.MainActivity'); ok('missed hour is asked later', waiting(15))
 c = subprocess.run(['adb', 'logcat', '-d', '-b', 'crash'], capture_output=True, text=True).stdout
 ok('no crashes', PK not in c); print(c[-3000:] if PK in c else '')

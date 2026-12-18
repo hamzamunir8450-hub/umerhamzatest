@@ -66,22 +66,16 @@ public class CheckActivity extends Activity {
         l.addView(save, Ui.lp(this, 6));
         speak = Ui.button(this, "Speak into the selected box", false, v -> speak());
         l.addView(speak, Ui.lp(this, 10));
-        int left = P.snoozesLeft(this);
-        Button sn = Ui.button(this, left > 0 ? "Praying, meeting or busy: 15 min (" + left + " left)" : "No delays left today", false, v -> { P.snooze(this); done(null); });
-        sn.setEnabled(left > 0); sn.setAlpha(left > 0 ? 1 : .5f);
-        l.addView(sn, Ui.lp(this, 10));
-        l.addView(Ui.button(this, "Make a call", false, v -> call()), Ui.lp(this, 10));
-        int sk = P.skipsLeft(this);
-        Button skip = Ui.button(this, sk > 0 ? "Driving or emergency: skip this hour (" + sk + " left)" : "Driving or emergency: hold 20 seconds", false, v -> {
-            if (sk > 0) { P.skip(this); done(null); }
-        });
-        // Over the limit it stays possible, because nobody should type while driving, but it is slow and it shows in the review.
-        if (sk == 0) skip.setOnTouchListener((v, e) -> {
+        l.addView(Ui.button(this, "Emergency call", false, v -> call()), Ui.lp(this, 10));
+        // No delays and no free skips. Driving is the only exception, because nobody should type while driving:
+        // it needs a 20-second hold and it shows in the review.
+        Button skip = Ui.button(this, "Driving: hold 20 seconds", false, null);
+        skip.setOnTouchListener((v, e) -> {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 v.getParent().requestDisallowInterceptTouchEvent(true);
                 h.postDelayed(slowSkip, 20000); skip.setText("Keep holding...");
             } else if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                h.removeCallbacks(slowSkip); skip.setText("Driving or emergency: hold 20 seconds");
+                h.removeCallbacks(slowSkip); skip.setText("Driving: hold 20 seconds");
             }
             return true;
         });
@@ -142,7 +136,7 @@ public class CheckActivity extends Activity {
     }
     void call() {
         P.callUntil = System.currentTimeMillis() + 60000;   // one minute to dial; a running call keeps it open
-        try { startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { P.callUntil = 0; }
+        try { startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:1122")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { P.callUntil = 0; }
     }
 
     void speak() {
