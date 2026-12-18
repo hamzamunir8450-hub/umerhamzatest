@@ -31,6 +31,8 @@ public class AlarmService extends Service implements SensorEventListener {
     final Handler h = new Handler(Looper.getMainLooper());
     boolean sounding, stepOn;
     float last = -1;
+    final StepFilter filter = new StepFilter();
+    boolean detector;
     long lastStepAt;
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -107,25 +109,31 @@ public class AlarmService extends Service implements SensorEventListener {
     void startSteps() {
         if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return; // try again next tick
-        Sensor s = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
-        if (s == null) s = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        // One event per step (with its time) is needed to check the rhythm; the counter is only a fallback.
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        detector = s != null;
+        if (s == null) s = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
         if (s == null) return;
         sm.registerListener(this, s, SensorManager.SENSOR_DELAY_FASTEST, 0);
+        Sensor a = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (a != null) sm.registerListener(this, a, SensorManager.SENSOR_DELAY_GAME);
         stepOn = true;
     }
 
     @Override
     public void onSensorChanged(SensorEvent e) {
-        int add = 0;
-        if (e.sensor.getType() == Sensor.TYPE_STEP_COUNTER) {
+        long t = e.timestamp / 1000000L;
+        int type = e.sensor.getType(), add = 0;
+        if (type == Sensor.TYPE_ACCELEROMETER) { filter.accel(t, e.values[0], e.values[1], e.values[2]); return; }
+        if (type == Sensor.TYPE_STEP_DETECTOR) add = filter.step(t);
+        else if (!detector) {
             float v = e.values[0];
-            if (last >= 0 && v >= last) add = (int) (v - last);
+            int raw = last >= 0 && v >= last ? (int) (v - last) : 0;
             last = v;
-        } else {
-            add = 1;
+            if (raw > 0) add = filter.counter(t, raw);
         }
+        if (filter.walking(t)) lastStepAt = System.currentTimeMillis();   // quiet only during a real walk
         if (add <= 0) return;
-        lastStepAt = System.currentTimeMillis();
         SharedPreferences s = P.sp(this);
         int done = s.getInt("stepsDone", 0) + add;
         s.edit().putInt("stepsDone", done).apply();

@@ -17,12 +17,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle assembleRelease --no-daemon --stacktrace
+      - run: gradle testReleaseUnitTest assembleRelease --no-daemon --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk WakeWalk-Alarm.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: wakewalk-v2.1.${{ github.run_number }}
-          name: WakeWalk v2.1.${{ github.run_number }}
+          tag_name: wakewalk-v2.2.${{ github.run_number }}
+          name: WakeWalk v2.2.${{ github.run_number }}
           files: WakeWalk-Alarm.apk
           prerelease: true
           make_latest: false

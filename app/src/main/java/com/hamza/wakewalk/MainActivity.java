@@ -27,7 +27,7 @@ import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     EditText name;
-    TextView homeTxt, codeTxt;
+    TextView homeTxt, codeTxt, timeTxt;
     LinearLayout permBox;
 
     SharedPreferences s() { return P.sp(this); }
@@ -66,9 +66,9 @@ public class MainActivity extends Activity {
         l.addView(rg);
 
         head(l, "3. Alarm");
-        TextView fixed = txt(l);
-        fixed.setTextSize(20);
-        fixed.setText("⏰ Daily alarm: 6:00 AM (fixed, always ON)");
+        timeTxt = txt(l);
+        timeTxt.setTextSize(20);
+        l.addView(btn("🕗 Change alarm time", v -> pickTime()));
         P.schedule(this);
         l.addView(btn("🔔 Test alarm (rings in 10 sec)", v -> {
             P.setAt(this, System.currentTimeMillis() + 10000);
@@ -106,8 +106,18 @@ public class MainActivity extends Activity {
         s().edit().putString("name", name.getText().toString().trim()).apply();
     }
 
+    void pickTime() {
+        new android.app.TimePickerDialog(this, (tp, h, m) -> {
+            s().edit().putInt("hour", h).putInt("minute", m).commit();
+            P.schedule(this);
+            refresh();
+            Toast.makeText(this, "Alarm set for " + P.timeText(this) + " every day", Toast.LENGTH_LONG).show();
+        }, P.hour(this), P.minute(this), false).show();
+    }
+
     void refresh() {
         SharedPreferences s = s();
+        timeTxt.setText("⏰ Daily alarm: " + P.timeText(this) + " (always ON)");
         homeTxt.setText(s.contains("lat") ? "✅ Home location saved" : "❌ Home location not saved");
         codeTxt.setText(s.getString("code", null) != null ? "✅ Home barcode saved" : "❌ Home barcode not saved");
 

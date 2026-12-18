@@ -90,7 +90,7 @@ public class AlarmActivity extends Activity {
             SharedPreferences s = P.sp(AlarmActivity.this);
             if (s.getBoolean("walking", false)) {
                 prog.setText("Steps: " + s.getInt("stepsDone", 0) + " / " + P.STEPS
-                        + "\nThe alarm is quiet while you walk.\nStop for 30 sec and it rings again!");
+                        + "\nWalk steadily. Shaking the phone doesn't count.\nThe alarm is quiet while you walk.\nStop for 30 sec and it rings again!");
             }
             h.postDelayed(this, 500);
         }
