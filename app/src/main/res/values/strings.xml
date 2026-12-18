@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="access_desc">Only while the WakeWalk alarm is ringing: closes the power-off menu and other apps so you must finish the wake-up task. It does nothing when no alarm is ringing, and stops by itself after 60 minutes of ringing.</string>
+    <string name="access_desc">While the WakeWalk alarm rings, it closes the power-off menu and other apps so you must finish the wake-up task; phone and emergency calls always work. At other times it only looks at the phone\'s Settings and uninstall screens, to close pages that would switch WakeWalk off. It does not read other apps, and nothing is saved or sent. Ringing stops by itself after 60 minutes.</string>
 </resources>

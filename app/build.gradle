@@ -9,8 +9,8 @@ android {
         applicationId 'com.hamza.wakewalk'
         minSdk 26
         targetSdk 34
-        versionCode 2200 + run
-        versionName "2.2." + run
+        versionCode 2300 + run
+        versionName "2.3." + run
     }
     signingConfigs {
         rel {

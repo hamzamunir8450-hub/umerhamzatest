@@ -11,7 +11,33 @@ import java.util.Calendar;
 public class P {
     public static final int STEPS = 700;
     /** Daily alarm time, 8:00 AM unless the user picks another time. */
-    public static int hour(Context c) { return sp(c).getInt("hour", 8); }
+    public static int hour(Context c) { applyPending(c); return sp(c).getInt("hour", 8); }
+    /** A later time waits 24 hours before it starts (so it can't be moved at night to skip the morning). */
+    static void applyPending(Context c) {
+        SharedPreferences s = sp(c);
+        long at = s.getLong("pendAt", 0);
+        if (at > 0 && System.currentTimeMillis() >= at)
+            s.edit().putInt("hour", s.getInt("pendH", 8)).putInt("minute", s.getInt("pendM", 0)).remove("pendAt").commit();
+    }
+    public static void setTime(Context c, int h, int m) {
+        SharedPreferences s = sp(c);
+        if (s.getBoolean("off", false) || !Rules.laterTime(hour(c), minute(c), h, m))
+            s.edit().putInt("hour", h).putInt("minute", m).remove("pendAt").commit();
+        else s.edit().putInt("pendH", h).putInt("pendM", m).putLong("pendAt", System.currentTimeMillis() + 24 * 3600000L).commit();
+        schedule(c);
+    }
+    public static volatile long callUntil, setupUntil;
+    public static boolean dialing() { return System.currentTimeMillis() < callUntil; }
+    public static boolean onCall(Context c) {
+        int m = c.getSystemService(android.media.AudioManager.class).getMode();
+        return m == android.media.AudioManager.MODE_RINGTONE || m == android.media.AudioManager.MODE_IN_CALL
+                || m == android.media.AudioManager.MODE_IN_COMMUNICATION;
+    }
+    public static int exit(Context c) { return Rules.exit(System.currentTimeMillis(), sp(c).getLong("exitAsked", 0)); }
+    /** Settings pages that could stop WakeWalk are closed while it is on (not during setup, not after the 24-hour wait). */
+    public static boolean guarded(Context c) {
+        return !sp(c).getBoolean("off", false) && exit(c) != 2 && System.currentTimeMillis() > setupUntil;
+    }
     public static int minute(Context c) { return sp(c).getInt("minute", 0); }
     public static String timeText(Context c) {
         int h = hour(c);
@@ -82,7 +108,7 @@ public class P {
     }
 
     public static void schedule(Context c) {
-        // Always ON: the daily alarm cannot be turned off, only moved.
+        if (sp(c).getBoolean("off", false)) { c.getSystemService(AlarmManager.class).cancel(firePi(c)); return; }
         setAt(c, nextDaily(c));
     }
 }

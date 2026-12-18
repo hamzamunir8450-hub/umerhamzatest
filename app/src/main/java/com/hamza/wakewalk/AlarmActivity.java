@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.location.Location;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -62,6 +63,10 @@ public class AlarmActivity extends Activity {
         if (showScan) l.addView(btn("📷 Scan home barcode", v -> scan()));
         if (showWalk) l.addView(btn("🚶 Walk " + P.STEPS + " steps", v -> walk()));
         l.addView(btn("✈ I'm not at home – be quiet", v -> away()));
+        l.addView(btn("📞 Phone / emergency call", v -> {
+            P.callUntil = System.currentTimeMillis() + 60000;   // one minute to dial; a running call keeps the phone free
+            try { startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { P.callUntil = 0; }
+        }));
 
         prog = new TextView(this);
         prog.setTextSize(18);
@@ -162,8 +167,9 @@ public class AlarmActivity extends Activity {
     }
 
     void checkAway(Location loc) {
-        if (loc == null) {
-            prog.setText("Couldn't get your location. Scan or walk instead.");
+        boolean mock = loc != null && (Build.VERSION.SDK_INT >= 31 ? loc.isMock() : loc.isFromMockProvider());
+        if (loc == null || !Rules.trustLocation(mock, loc.getTime(), System.currentTimeMillis())) {
+            prog.setText(mock ? "Fake location is not accepted. Scan or walk." : "Couldn't get a fresh location. Go outside or near a window, or scan or walk.");
             return;
         }
         SharedPreferences s = P.sp(this);

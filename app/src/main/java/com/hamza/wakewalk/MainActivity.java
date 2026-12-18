@@ -28,6 +28,7 @@ import java.util.ArrayList;
 public class MainActivity extends Activity {
     EditText name;
     TextView homeTxt, codeTxt, timeTxt;
+    LinearLayout offBox;
     LinearLayout permBox;
 
     SharedPreferences s() { return P.sp(this); }
@@ -75,6 +76,10 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Rings in 10 seconds. Lock your phone now.", Toast.LENGTH_LONG).show();
         }));
 
+        offBox = new LinearLayout(this);
+        offBox.setOrientation(LinearLayout.VERTICAL);
+        l.addView(offBox);
+
         head(l, "4. Setup (make every button ✅)");
         permBox = new LinearLayout(this);
         permBox.setOrientation(LinearLayout.VERTICAL);
@@ -108,16 +113,39 @@ public class MainActivity extends Activity {
 
     void pickTime() {
         new android.app.TimePickerDialog(this, (tp, h, m) -> {
-            s().edit().putInt("hour", h).putInt("minute", m).commit();
-            P.schedule(this);
+            boolean later = !s().getBoolean("off", false) && Rules.laterTime(P.hour(this), P.minute(this), h, m);
+            P.setTime(this, h, m);
             refresh();
-            Toast.makeText(this, "Alarm set for " + P.timeText(this) + " every day", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, later ? "A later time starts in 24 hours. Until then: " + P.timeText(this)
+                    : "Alarm set for " + P.timeText(this) + " every day", Toast.LENGTH_LONG).show();
         }, P.hour(this), P.minute(this), false).show();
     }
 
     void refresh() {
         SharedPreferences s = s();
-        timeTxt.setText("⏰ Daily alarm: " + P.timeText(this) + " (always ON)");
+        String pend = "";
+        if (s.getLong("pendAt", 0) > 0) pend = "\nChanges to " + (s.getInt("pendH", 8) % 12 == 0 ? 12 : s.getInt("pendH", 8) % 12) + ":"
+                + String.format(java.util.Locale.US, "%02d", s.getInt("pendM", 0)) + (s.getInt("pendH", 8) < 12 ? " AM" : " PM")
+                + " on " + new java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.US).format(new java.util.Date(s.getLong("pendAt", 0)));
+        timeTxt.setText(s.getBoolean("off", false) ? "⏰ WakeWalk is OFF" : "⏰ Daily alarm: " + P.timeText(this) + " (always ON)" + pend);
+        offBox.removeAllViews();
+        int x = P.exit(this);
+        if (s.getBoolean("off", false)) offBox.addView(btn("▶ Turn WakeWalk on again", v -> {
+            s().edit().putBoolean("off", false).putLong("exitAsked", 0).commit(); P.schedule(this); refresh(); }));
+        else if (x == 0) offBox.addView(btn("Ask to turn off WakeWalk (24-hour wait)", v -> new android.app.AlertDialog.Builder(this)
+                .setMessage("You can turn it off 24 hours from now. Until then the alarm and protection stay on.").setNegativeButton("Keep it on", null)
+                .setPositiveButton("Ask", (d, w) -> { s().edit().putLong("exitAsked", System.currentTimeMillis()).commit(); refresh(); }).show()));
+        else {
+            TextView t = new TextView(this);
+            t.setText(x == 1 ? "You can turn it off at " + new java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.US)
+                    .format(new java.util.Date(s.getLong("exitAsked", 0) + 24 * 3600000L)) + ", for 2 hours." : "You can turn it off now (for 2 hours).");
+            offBox.addView(t);
+            if (x == 2) offBox.addView(btn("Turn off WakeWalk now", v -> {
+                s().edit().putBoolean("off", true).putLong("exitAsked", 0).commit(); P.schedule(this);
+                try { getSystemService(DevicePolicyManager.class).removeActiveAdmin(Admin.cn(this)); } catch (Exception e) { }
+                refresh(); }));
+            offBox.addView(btn("Cancel, keep it on", v -> { s().edit().putLong("exitAsked", 0).commit(); refresh(); }));
+        }
         homeTxt.setText(s.contains("lat") ? "✅ Home location saved" : "❌ Home location not saved");
         codeTxt.setText(s.getString("code", null) != null ? "✅ Home barcode saved" : "❌ Home barcode not saved");
 
@@ -167,6 +195,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int rq, String[] p, int[] r) { refresh(); }
 
     void go(Intent i) {
+        P.setupUntil = System.currentTimeMillis() + 120000;   // setup pages stay open for 2 minutes
         try { startActivity(i); }
         catch (Exception e) { Toast.makeText(this, "Open this in your phone Settings", Toast.LENGTH_LONG).show(); }
     }

@@ -66,8 +66,9 @@ public class AlarmService extends Service implements SensorEventListener {
             boolean walking = P.sp(AlarmService.this).getBoolean("walking", false);
             if (walking && !stepOn) startSteps();
             boolean quiet = walking && lastStepAt > 0 && System.currentTimeMillis() - lastStepAt < 30000;
-            if (quiet) silence(); else sound();
-            if (!P.onScreen && !P.scanning) showScreen();
+            boolean call = P.onCall(AlarmService.this);
+            if (quiet || call) silence(); else sound();
+            if (!call && !P.dialing() && !P.onScreen && !P.scanning) showScreen();
             h.postDelayed(this, 1000);
         }
     };

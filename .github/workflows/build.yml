@@ -19,10 +19,24 @@ jobs:
           gradle-version: '8.7'
       - run: gradle testReleaseUnitTest assembleRelease --no-daemon --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk WakeWalk-Alarm.apk
+      - run: cp WakeWalk-Alarm.apk app.apk
+      - name: Fast virtual phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Phone test (try to escape the alarm)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: python3 ci/phone_test.py
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: wakewalk-v2.2.${{ github.run_number }}
-          name: WakeWalk v2.2.${{ github.run_number }}
+          tag_name: wakewalk-v2.3.${{ github.run_number }}
+          name: WakeWalk v2.3.${{ github.run_number }}
           files: WakeWalk-Alarm.apk
           prerelease: true
           make_latest: false
