@@ -124,7 +124,11 @@ p = find('hold 20 seconds'); ok('driving needs a 20 second hold', bool(p))
 if p: sh('input swipe %d %d %d %d 5000' % (p + p)); time.sleep(1); ok('short hold does not skip', 'CheckActivity' in top()); sh('input swipe %d %d %d %d 21500' % (p + p)); time.sleep(2)
 ok('long hold skips', 'CheckActivity' not in top())
 # killed app and a missed hour: opening the phone later still asks
-sh(f'am force-stop {PK}'); sh('date 121813102026.00'); sh(f'am start -n {PK}/.MainActivity'); ok('missed hour is asked later', waiting(15))
+sh(f'am force-stop {PK}'); print('before:', sh('date')); sh('date 121813102026.00'); print('after:', sh('date'))
+print(sh(f"cat /data/data/{PK}/shared_prefs/hc.xml | grep -E 'settled|snooze|ringStart|\"on\"|start|end'"))
+sh(f'am start -n {PK}/.MainActivity'); w = waiting(15)
+if not w: print(top(), sh('dumpsys audio | grep -m3 -i mode'))
+ok('missed hour is asked later', w)
 c = subprocess.run(['adb', 'logcat', '-d', '-b', 'crash'], capture_output=True, text=True).stdout
 ok('no crashes', PK not in c); print(c[-3000:] if PK in c else '')
 open(f'{OUT}/result.txt', 'w').write('FAILED: ' + ', '.join(fails) if fails else 'ALL PASSED')
