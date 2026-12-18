@@ -172,9 +172,16 @@ public class CheckActivity extends Activity {
 
     final Runnable watch = new Runnable() { public void run() {
         if (!P.ringing(CheckActivity.this)) { finishAndRemoveTask(); return; }
+        // A call (ringing or talking) comes first: step aside so the full call screen shows. The questions come back after.
+        if (RingService.onCall(CheckActivity.this) && !RingService.dialing()) { moveTaskToBack(true); return; }
         h.postDelayed(this, 1000);
     } };
-    @Override protected void onResume() { super.onResume(); P.onScreen = true; h.post(watch); }
+    @Override protected void onResume() {
+        super.onResume(); P.onScreen = true; h.post(watch);
+        // Android 11 and older keep the alarm pop-up over the questions; close it.
+        if (Build.VERSION.SDK_INT < 31) { h.postDelayed(closePopup, 800); h.postDelayed(closePopup, 3000); }
+    }
+    final Runnable closePopup = () -> { try { sendBroadcast(new Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)); } catch (Exception e) { } };
     @Override protected void onPause() { super.onPause(); P.onScreen = false; stopListening(); h.removeCallbacks(watch); h.removeCallbacks(slowSkip); }
     @Override public void onBackPressed() { }
 }

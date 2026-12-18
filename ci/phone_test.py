@@ -119,6 +119,7 @@ for _ in range(90):
 time.sleep(5); sh('input keyevent 82'); ok('comes back after a restart', waiting(60)); shot('10-restart')
 subprocess.run(['adb', 'root']); time.sleep(5); subprocess.run(['adb', 'wait-for-device']); print(sh('id; date'))
 # driving: only a 20 second hold
+sh('input swipe 540 1500 540 600 300'); time.sleep(1); sh('input swipe 540 1500 540 600 300'); time.sleep(1)
 p = find('hold 20 seconds'); ok('driving needs a 20 second hold', bool(p))
 if p: sh('input swipe %d %d %d %d 5000' % (p + p)); time.sleep(1); ok('short hold does not skip', 'CheckActivity' in top()); sh('input swipe %d %d %d %d 21500' % (p + p)); time.sleep(2)
 ok('long hold skips', 'CheckActivity' not in top())
