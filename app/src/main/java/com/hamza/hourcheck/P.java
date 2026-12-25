@@ -103,7 +103,7 @@ public class P {
             b.append(fmt(t, "h:mm a")).append(" - ");
             if ("check".equals(o.optString("kind"))) b.append("Ate: ").append(o.optString("ate")).append(" | Feel: ").append(o.optString("feel"))
                     .append(" | Energy ").append(o.optInt("energy")).append("/5 | Did: ").append(o.optString("did")).append("\n");
-            else b.append(o.optString("did")).append("\n");
+            else b.append("note".equals(o.optString("kind")) ? "My note: " : "").append(o.optString("did")).append("\n");
         }
         StringBuilder h = new StringBuilder(), m = new StringBuilder();
         for (Logic.Food f : foods(c)) (f.have ? h : m).append(f.name).append(", ");
@@ -159,6 +159,20 @@ public class P {
         sp(c).edit().putString("snDay", day(System.currentTimeMillis())).putInt("snUsed", used)
                 .putLong("snooze", System.currentTimeMillis() + 15 * 60000L).commit();
         stop(c);
+    }
+
+    /** A real alarm one minute from now, to prove the phone lets the app ring. */
+    public static void test(Context c) {
+        sp(c).edit().putLong("snooze", System.currentTimeMillis() + 60000L).commit();
+        schedule(c);
+    }
+    public static synchronized void removeNote(Context c, long t) {
+        JSONArray a = log(c);
+        for (int i = a.length() - 1; i >= 0; i--) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && o.optLong("t") == t && "note".equals(o.optString("kind"))) a.remove(i);
+        }
+        sp(c).edit().putString("log", a.toString()).commit();
     }
 
     static PendingIntent fire(Context c) {

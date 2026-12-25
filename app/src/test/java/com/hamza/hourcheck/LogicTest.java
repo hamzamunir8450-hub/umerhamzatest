@@ -69,4 +69,8 @@ public class LogicTest {
         assertFalse(Logic.isEscapePage("app info\ncalculator\nuninstall\nforce stop"));
         assertFalse(Logic.isEscapePage("do you want to update this app?\nhour check\nupdate"));
     }
+    @Test public void autoStartOnlyWhereNeeded() {
+        assertTrue(Logic.needsAutoStart("INFINIX MOBILITY LIMITED"));
+        assertFalse(Logic.needsAutoStart("Google"));
+    }
 }

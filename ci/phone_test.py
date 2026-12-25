@@ -97,6 +97,13 @@ sh(f'am start -n {PK}/.MainActivity'); time.sleep(3); x = dump(); shot('7-answer
 ok('next food is chicken (at home, not oats)', 'next: Chicken' in x)
 sh(f'am force-stop com.android.settings')
 tap('Review', False); time.sleep(1); x = dump(); shot('8-review'); ok('weekly numbers', '1 answers' in x)
+# free notes: any time, any length, not counted as an answer or a miss
+tap('Today', False); tap('Write a note'); typ(0, 'new idea'); shot('8a-note'); tap('Save note', False); time.sleep(1)
+x = dump(); shot('8b-note-saved'); ok('short note is saved', 'new idea' in x and 'Note' in x)
+tap('Review', False); time.sleep(1); ok('note is not counted as a miss', '1 answers, 0 skipped' in dump())
+# test button: a real alarm after a minute with the screen locked
+tap('Today', False); tap('Test the alarm'); shot('8c-test'); sh('input keyevent SLEEP'); time.sleep(3); ok('test does not ring at once', 'CheckActivity' not in top())
+w = waiting(90); sh('input keyevent WAKEUP'); ok('test alarm rings with the screen off', w); shot('8d-test-rings')
 # no delay or free skip any more
 fire(); ok('rings again', waiting()); x = dump(); shot('9-check')
 ok('no 15 minute delay button', '15 min' not in x and 'skip this hour' not in x)

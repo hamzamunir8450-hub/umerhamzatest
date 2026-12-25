@@ -72,18 +72,39 @@ public class MainActivity extends Activity {
         LinearLayout n = Ui.card(this);
         n.addView(Ui.text(this, P.nextFood(this), 18, Ui.GREEN, true));
         add(n, 16);
+        add(Ui.button(this, "Write a note", true, v -> note()), 12);
         List<JSONObject> l = P.since(this, P.dayStart(0));
         if (l.isEmpty()) add(Ui.text(this, "Your answers will show here.", 15, Ui.GREY, false), 16);
         for (int i = l.size() - 1; i >= 0; i--) {
             JSONObject o = l.get(i);
             LinearLayout c = Ui.card(this);
             boolean ok = "check".equals(o.optString("kind"));
-            c.addView(Ui.text(this, P.fmt(o.optLong("t"), "h:mm a") + (ok ? "   Energy " + o.optInt("energy") + "/5" : ""), 15, Ui.GREEN, true));
+            boolean own = "note".equals(o.optString("kind"));
+            if (own) c.setOnLongClickListener(v -> { new AlertDialog.Builder(this).setMessage("Delete this note?").setNegativeButton("Keep", null)
+                    .setPositiveButton("Delete", (d, w) -> { P.removeNote(this, o.optLong("t")); show(); }).show(); return true; });
+            c.addView(Ui.text(this, P.fmt(o.optLong("t"), "h:mm a") + (own ? "   Note" : ok ? "   Energy " + o.optInt("energy") + "/5" : ""), 15, Ui.GREEN, true));
             c.addView(Ui.text(this, ok ? "Ate: " + o.optString("ate") + "\nFelt: " + o.optString("feel") + "\nDid: " + o.optString("did") : o.optString("did"), 15, Ui.INK, false), Ui.lp(this, 4));
             add(c, 10);
         }
         add(Ui.button(this, "Hours: " + hr(P.start(this)) + " to " + hr(P.end(this)), false, v -> hours()), 20);
-        if (P.on(this)) turnOff();
+        if (P.on(this)) {
+            add(Ui.button(this, "Test the alarm (rings in 1 minute)", false, v -> {
+                P.test(this); show();
+                Toast.makeText(this, "Lock your phone now and wait 1 minute", Toast.LENGTH_LONG).show();
+            }), 10);
+            turnOff();
+        }
+    }
+    /** A free comment at any time: no questions, no minimum words. */
+    void note() {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), 0);
+        EditText e = Ui.input(this, "Anything you want to remember"); e.setMinLines(3); e.setGravity(Gravity.TOP);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        l.addView(e);
+        new AlertDialog.Builder(this).setTitle("Your note").setView(l).setCancelable(false).setNegativeButton("Cancel", null).setPositiveButton("Save note", (d, w) -> {
+            String t = e.getText().toString().trim(); if (t.isEmpty()) return;
+            P.add(this, "note", "", "", t, 0); show();
+        }).show();
     }
     void turnOff() {
         int x = P.exit(this); long asked = P.sp(this).getLong("exitAsked", 0);
@@ -129,7 +150,17 @@ public class MainActivity extends Activity {
         String a = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         if (a == null || !a.contains(getPackageName() + "/")) l.add(new String[]{"a", "Turn on \"Hour Check lock\" in Accessibility"});
         if (!getSystemService(android.app.admin.DevicePolicyManager.class).isAdminActive(new ComponentName(this, Admin.class))) l.add(new String[]{"u", "Protect from uninstalling"});
+        // Some brands stop apps in the background. Android can't tell us, so this is asked once.
+        if (Logic.needsAutoStart(Build.MANUFACTURER) && !P.sp(this).getBoolean("autoStart", false)) l.add(new String[]{"s", "Allow Auto-start"});
         return l;
+    }
+    void autoStart() {
+        new AlertDialog.Builder(this).setTitle("Allow Auto-start").setMessage("Your phone may stop Hour Check in the background.\n\n1. Open Phone Master or Settings.\n2. Find Auto-start.\n3. Turn on Hour Check.\n4. Come back and tap Done.")
+                .setNeutralButton("Open", (d, w) -> {
+                    P.setupUntil = System.currentTimeMillis() + 120000;
+                    Intent i = getPackageManager().getLaunchIntentForPackage("com.transsion.phonemaster");
+                    try { startActivity(i != null ? i : new Intent(Settings.ACTION_SETTINGS)); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+                }).setPositiveButton("Done", (d, w) -> { P.sp(this).edit().putBoolean("autoStart", true).commit(); show(); }).show();
     }
     void fix(String k) {
         P.setupUntil = System.currentTimeMillis() + 120000;   // the setup pages stay open for 2 minutes
@@ -150,6 +181,7 @@ public class MainActivity extends Activity {
                 case "u": startActivity(new Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                         .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, Admin.class))
                         .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Hour Check from being uninstalled in one tap. It gets no other powers.")); break;
+                case "s": autoStart(); break;
                 case "a": startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); break;
             }
         } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
@@ -210,7 +242,9 @@ public class MainActivity extends Activity {
         title("Review", "Send your answers to Claude, then save its advice here.");
         List<JSONObject> w = P.since(this, P.dayStart(6));
         int n = 0, sum = 0, miss = 0; Map<String, int[]> by = new TreeMap<>();
+        int notes = 0;
         for (JSONObject o : w) {
+            if ("note".equals(o.optString("kind"))) { notes++; continue; }
             if (!"check".equals(o.optString("kind"))) { miss++; continue; }
             n++; sum += o.optInt("energy");
             for (int i = 0; i < o.optJSONArray("foods").length(); i++) {
@@ -224,7 +258,7 @@ public class MainActivity extends Activity {
             t.append("\nAfter ").append(x.getKey()).append(": ").append(String.format(Locale.US, "%.1f", x.getValue()[1] / (float) x.getValue()[0])).append("/5");
         c.addView(Ui.text(this, t.toString(), 16, Ui.INK, false), Ui.lp(this, 6));
         add(c, 16);
-        final boolean any = n > 0;
+        final boolean any = n + notes > 0;
         add(Ui.button(this, "Send today to Claude", true, v -> send(1, any)), 16);
         add(Ui.button(this, "Send 7 days to Claude", false, v -> send(7, any)), 10);
         add(Ui.button(this, "Save copied advice here", false, v -> {
@@ -242,7 +276,7 @@ public class MainActivity extends Activity {
         }
     }
     void send(int days, boolean any) {
-        if (!any) { Toast.makeText(this, "Answer at least one check-in first", Toast.LENGTH_LONG).show(); return; }
+        if (!any) { Toast.makeText(this, "Answer a check-in or write a note first", Toast.LENGTH_LONG).show(); return; }
         Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, P.forClaude(this, days));
         try { startActivity(new Intent(i).setPackage("com.anthropic.claude")); }
         catch (ActivityNotFoundException e) { startActivity(Intent.createChooser(i, "Send to Claude")); }

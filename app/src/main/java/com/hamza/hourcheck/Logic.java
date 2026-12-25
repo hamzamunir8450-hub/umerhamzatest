@@ -72,6 +72,10 @@ public class Logic {
         if (asked == 0 || now < asked || now >= asked + 26 * 3600000L) return 0;
         return now < asked + 24 * 3600000L ? 1 : 2;
     }
+    public static boolean needsAutoStart(String maker) {
+        return Arrays.asList("infinix", "tecno", "itel", "transsion", "xiaomi", "redmi", "oppo", "realme", "vivo", "huawei", "honor").stream()
+                .anyMatch(maker.toLowerCase(Locale.ROOT)::contains);
+    }
     static String norm(String s) { return String.join(" ", wordList(s)); }
     /** The same "what I did" or the same whole answer as last time is not accepted. */
     public static boolean repeated(String ate, String feel, String did, String a0, String f0, String d0) {
