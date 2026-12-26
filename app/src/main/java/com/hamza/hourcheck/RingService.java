@@ -10,11 +10,12 @@ import android.os.*;
 public class RingService extends Service {
     final Handler h = new Handler(Looper.getMainLooper());
     Chime chime; PowerManager pm; PowerManager.WakeLock wl;
-    long startedAt, lastChime; boolean quiet;
+    long startedAt, firedAt, lastChime; boolean quiet;
+    static volatile boolean alive;
 
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public void onCreate() {
-        super.onCreate();
+        super.onCreate(); alive = true;
         NotificationChannel ch = new NotificationChannel("check", "Hourly check-in", NotificationManager.IMPORTANCE_HIGH);
         ch.setSound(null, null); ch.enableVibration(false);
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
@@ -26,7 +27,7 @@ public class RingService extends Service {
         startedAt = SystemClock.elapsedRealtime();
     }
     @Override public int onStartCommand(Intent i, int f, int id) {
-        Notification n = note(false); quiet = false;
+        Notification n = note(false); quiet = false; firedAt = SystemClock.elapsedRealtime();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
         h.removeCallbacks(tick); h.post(tick);
@@ -74,11 +75,15 @@ public class RingService extends Service {
                 try { getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(150, 80),
                         new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()); } catch (Exception e) { }
             }
-            if (!P.onScreen && (pm.isInteractive() || due)) try { startActivity(open()); } catch (Exception e) { }
+            // Battery: only the first minute lights the screen up. After that the sound goes on with the screen off,
+            // and the questions are in front the moment the phone is picked up.
+            boolean light = due && now - firedAt < 60000;
+            if (!P.onScreen && (pm.isInteractive() || light)) try { startActivity(open()); } catch (Exception e) { }
         }
         h.postDelayed(this, 1000);
     } };
     @Override public void onDestroy() {
+        alive = false;
         h.removeCallbacks(tick);
         if (chime != null) chime.free();
         if (wl.isHeld()) wl.release();

@@ -48,20 +48,33 @@ LOCK = f'settings put secure enabled_accessibility_services {PK}/{PK}.KeepOpen; 
 def events(): return ''.join(re.findall(r'label=Hour Check lock.*?eventTypes=(.*?), notificationTimeout', sh('dumpsys accessibility'), re.S)[:1])
 def cpu():
     s = sh(f'cat /proc/$(pidof {PK})/stat').rsplit(')', 1)[1].split(); return (int(s[11]) + int(s[12])) * 10
-def scrolling(sec=60):
-    """CPU time (ms) this app uses while somebody scrolls in another app."""
-    sh('input keyevent HOME'); time.sleep(3); sh('input swipe 540 1800 540 500 250'); time.sleep(5)
-    a = cpu(); end = time.time() + sec
-    while time.time() < end: sh('input swipe 540 1700 540 700 200; input swipe 540 1000 540 1500 200')
-    b = cpu() - a; sh('input keyevent HOME'); return b
-if os.path.exists('old.apk'):   # battery: compare with the version before
-    subprocess.run(['adb', 'install', '-r', 'old.apk'], check=True); sh(LOCK); time.sleep(6)
-    print('old listens to:', events()); old = scrolling()
-    subprocess.run(['adb', 'uninstall', PK], check=True); time.sleep(3)
+def allow():
+    for p in ('POST_NOTIFICATIONS', 'RECORD_AUDIO'): sh(f'pm grant {PK} android.permission.{p}')
+    for o in ('SYSTEM_ALERT_WINDOW', 'USE_FULL_SCREEN_INTENT'): sh(f'appops set {PK} {o} allow')
+    sh(f'dumpsys deviceidle whitelist +{PK}')
+def battery(apk):
+    """1. CPU used while another app's screen keeps changing (a running stopwatch). 2. Screen-on time of a check-in nobody answers."""
+    subprocess.run(['adb', 'install', '-r', apk], check=True); allow(); sh(f'am start -n {PK}/.MainActivity'); time.sleep(4); sh('input keyevent HOME'); sh(f'am force-stop {PK}')
+    d = f'/data/data/{PK}/shared_prefs'; now = int(sh('date +%s')) * 1000
+    sh(f"""mkdir -p {d}; echo '<map><boolean name="on" value="true" /><int name="start" value="0" /><int name="end" value="23" /><long name="settled" value="{now}" /></map>' > {d}/hc.xml; chown -R $(stat -c %u:%g /data/data/{PK}) {d}; chmod 771 {d}; chmod 660 {d}/hc.xml; restorecon -R {d}""")
+    sh(LOCK); time.sleep(5)
+    sh('monkey -p com.google.android.deskclock -c android.intent.category.LAUNCHER 1'); time.sleep(5); tap('Stopwatch', False); tap('Start', False); shot('battery-stopwatch'); time.sleep(8)
+    a = cpu(); time.sleep(60); watch = cpu() - a; e = events(); print(top()); sh('am force-stop com.google.android.deskclock; input keyevent HOME')
+    sh('settings put system screen_off_timeout 30000; settings put global stay_on_while_plugged_in 0; dumpsys battery unplug'); sh('input keyevent SLEEP'); time.sleep(4)
+    fire(); a = cpu(); on = n = 0; end = time.time() + 300
+    while time.time() < end: on += 'mWakefulness=Awake' in sh('dumpsys power | grep mWakefulness='); n += 1; time.sleep(2)
+    ring = cpu() - a; sound = 'RingService' in sh(f'dumpsys activity services {PK}'); r = 'CheckActivity' in top()
+    sh('input keyevent WAKEUP'); time.sleep(4); back = 'CheckActivity' in top(); shot('battery-ring')
+    sh('dumpsys battery reset; settings put system screen_off_timeout 1800000; input keyevent WAKEUP; wm dismiss-keyguard')
+    subprocess.run(['adb', 'uninstall', PK], check=True); time.sleep(2); sh('input keyevent HOME')
+    x = dict(events=e, stopwatch_cpu_ms=watch, screen_on_pct=round(100 * on / n), ring_cpu_ms=ring, still_ringing=sound, in_front_when_picked_up=back); print('BATTERY', apk, x, flush=True); return x
+if os.path.exists('old.apk'):   # compare with the version before
+    sh('locksettings set-disabled true')
+    old = battery('old.apk'); new = battery(f'{OUT}/unsigned-source.apk')
+    ok('screen stays on far less when nobody answers', new['screen_on_pct'] * 2 < old['screen_on_pct'])
+    ok('it still rings, and asks when picked up', new['still_ringing'] and new['in_front_when_picked_up'])
+    sh('date 121810302026.00')
 subprocess.run(['adb', 'install', '-r', f'{OUT}/unsigned-source.apk'], check=True)
-if os.path.exists('old.apk'):
-    sh(LOCK); time.sleep(6); new = scrolling(); print('new listens to:', events())
-    print(f'BATTERY cpu in 60 s of scrolling: old {old} ms, new {new} ms'); ok('uses less than half the battery work', new * 2 < old)
 for p in ('POST_NOTIFICATIONS', 'RECORD_AUDIO'): sh(f'pm grant {PK} android.permission.{p}')
 for o in ('SYSTEM_ALERT_WINDOW', 'USE_FULL_SCREEN_INTENT'): sh(f'appops set {PK} {o} allow')
 print(sh(f'dpm set-active-admin {PK}/.Admin'))
@@ -143,6 +156,8 @@ subprocess.run(['adb', 'reboot']); time.sleep(10); subprocess.run(['adb', 'wait-
 for _ in range(90):
     if sh('getprop sys.boot_completed').strip() == '1': break
     time.sleep(2)
+subprocess.run(['adb', 'root']); time.sleep(5); subprocess.run(['adb', 'wait-for-device'])
+if not 9 <= int(sh('date +%H')) <= 21: print('test runs at night, moving the clock to daytime'); sh('date ' + sh('date +%m%d').strip() + '1310' + sh('date +%Y').strip() + '.00')
 time.sleep(5); sh('input keyevent 82'); ok('comes back after a restart', waiting(60)); shot('10-restart')
 subprocess.run(['adb', 'root']); time.sleep(5); subprocess.run(['adb', 'wait-for-device']); print(sh('id; date'))
 # driving: only a 20 second hold

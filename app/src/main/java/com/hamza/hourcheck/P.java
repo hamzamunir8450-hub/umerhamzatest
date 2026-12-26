@@ -137,7 +137,8 @@ public class P {
     public static void catchUp(Context c) {
         if (!on(c)) return;
         SharedPreferences s = sp(c);
-        if (ringing(c) || Logic.overdue(System.currentTimeMillis(), start(c), end(c), s.getLong("settled", 0), s.getLong("snooze", 0))) ring(c);
+        if (ringing(c)) { if (!RingService.alive) ring(c); return; }   // already ringing: don't light the screen up again
+        if (Logic.overdue(System.currentTimeMillis(), start(c), end(c), s.getLong("settled", 0), s.getLong("snooze", 0))) ring(c);
     }
     public static int exit(Context c) { return Logic.exit(System.currentTimeMillis(), sp(c).getLong("exitAsked", 0)); }
     /** Settings pages that could stop the app are closed while it is on. */
