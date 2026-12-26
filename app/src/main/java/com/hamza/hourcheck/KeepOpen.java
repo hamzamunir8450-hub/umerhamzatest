@@ -1,6 +1,7 @@
 package com.hamza.hourcheck;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.*;
 import android.os.*;
 import android.provider.Settings;
@@ -14,9 +15,37 @@ import java.util.Locale;
  */
 public class KeepOpen extends AccessibilityService {
     final Handler h = new Handler(Looper.getMainLooper());
-    long checked, looked;
+    long checked, looked, leftAt;
+    boolean watching;
 
-    @Override protected void onServiceConnected() { P.catchUp(this); P.schedule(this); } // runs right after a restart
+    @Override protected void onServiceConnected() { // runs right after a restart
+        P.catchUp(this); P.schedule(this);
+        watch(true);                                // stays on only if a Settings page is open now
+        h.removeCallbacks(watchdog); h.postDelayed(watchdog, 60000);
+    }
+    /** A lost alarm still rings. This timer never wakes a sleeping phone. */
+    final Runnable watchdog = new Runnable() { public void run() { P.catchUp(KeepOpen.this); h.postDelayed(this, 60000); } };
+
+    /**
+     * Battery: hearing about every small change on the screen (scrolling, typing, video) in every app is costly.
+     * It is only needed while a Settings page is open, so it is switched on there and off again afterwards.
+     */
+    void watch(boolean on) {
+        AccessibilityServiceInfo i = getServiceInfo();
+        if (i == null) return;
+        i.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED | (on ? AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED : 0);
+        i.flags = on ? i.flags | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                : i.flags & ~AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        setServiceInfo(i);
+        watching = on;
+    }
+    /** True while a page that could stop us is anywhere on the screen (split screen too, or under the notification shade). */
+    boolean stopPageShowing() {
+        for (AccessibilityWindowInfo w : getWindows()) if (canStopUs(pkg(w.getRoot()))) return true;
+        String p = pkg(getRootInActiveWindow());
+        return canStopUs(p) || p.equals("com.android.systemui");
+    }
+    static String pkg(AccessibilityNodeInfo n) { return n == null || n.getPackageName() == null ? "" : n.getPackageName().toString(); }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getPackageName() == null) return;
@@ -24,6 +53,11 @@ public class KeepOpen extends AccessibilityService {
         long now = SystemClock.elapsedRealtime();
         if (now - checked > 20000) { checked = now; P.catchUp(this); }   // watchdog: a lost alarm still rings
         boolean opened = e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+        if (canStopUs(p)) { if (opened && !watching) watch(true); }
+        else if (watching && now - leftAt > 1000 && !p.equals("com.android.systemui") && !isKeyboard(p)) {
+            leftAt = now;
+            if (!stopPageShowing()) watch(false);
+        }
         if (canStopUs(p) && P.guarded(this)) {
             if (opened) { look(); h.postDelayed(this::look, 350); h.postDelayed(this::look, 1000); }
             else if (now - looked > 300) look();
@@ -72,4 +106,5 @@ public class KeepOpen extends AccessibilityService {
                 || (RingService.dialing() && (p.contains("contacts") || p.contains("dialer") || (t != null && p.equals(t.getDefaultDialerPackage()))));
     }
     @Override public void onInterrupt() { }
+    @Override public void onDestroy() { h.removeCallbacksAndMessages(null); super.onDestroy(); }
 }

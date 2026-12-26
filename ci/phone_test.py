@@ -44,12 +44,29 @@ subprocess.run(['adb', 'root']); time.sleep(4); subprocess.run(['adb', 'wait-for
 sh('settings put global auto_time 0; settings put global auto_time_zone 0; setprop persist.sys.timezone Asia/Karachi')
 sh('date 121810302026.00'); time.sleep(1); print(sh('date'))
 sh('settings put global hide_error_dialogs 1'); time.sleep(45)
+LOCK = f'settings put secure enabled_accessibility_services {PK}/{PK}.KeepOpen; settings put secure accessibility_enabled 1'
+def events(): return ''.join(re.findall(r'label=Hour Check lock.*?eventTypes=(.*?), notificationTimeout', sh('dumpsys accessibility'), re.S)[:1])
+def cpu():
+    s = sh(f'cat /proc/$(pidof {PK})/stat').rsplit(')', 1)[1].split(); return (int(s[11]) + int(s[12])) * 10
+def scrolling(sec=60):
+    """CPU time (ms) this app uses while somebody scrolls in another app."""
+    sh('input keyevent HOME'); time.sleep(3); sh('input swipe 540 1800 540 500 250'); time.sleep(5)
+    a = cpu(); end = time.time() + sec
+    while time.time() < end: sh('input swipe 540 1700 540 700 200; input swipe 540 1000 540 1500 200')
+    b = cpu() - a; sh('input keyevent HOME'); return b
+if os.path.exists('old.apk'):   # battery: compare with the version before
+    subprocess.run(['adb', 'install', '-r', 'old.apk'], check=True); sh(LOCK); time.sleep(6)
+    print('old listens to:', events()); old = scrolling()
+    subprocess.run(['adb', 'uninstall', PK], check=True); time.sleep(3)
 subprocess.run(['adb', 'install', '-r', f'{OUT}/unsigned-source.apk'], check=True)
+if os.path.exists('old.apk'):
+    sh(LOCK); time.sleep(6); new = scrolling(); print('new listens to:', events())
+    print(f'BATTERY cpu in 60 s of scrolling: old {old} ms, new {new} ms'); ok('uses less than half the battery work', new * 2 < old)
 for p in ('POST_NOTIFICATIONS', 'RECORD_AUDIO'): sh(f'pm grant {PK} android.permission.{p}')
 for o in ('SYSTEM_ALERT_WINDOW', 'USE_FULL_SCREEN_INTENT'): sh(f'appops set {PK} {o} allow')
 print(sh(f'dpm set-active-admin {PK}/.Admin'))
 sh(f'dumpsys deviceidle whitelist +{PK}')
-sh(f'settings put secure enabled_accessibility_services {PK}/{PK}.KeepOpen; settings put secure accessibility_enabled 1')
+sh(LOCK)
 sh(f'am start -n {PK}/.MainActivity'); time.sleep(4)
 x = dump(); shot('1-today'); ok('setup is complete after permissions', 'Finish setup' not in x and 'Today' in x)
 tap('Food', False); tap('Oats'); tap('Chicken'); shot('2-food')
@@ -64,6 +81,9 @@ gone('app info page is closed', f'am start -a android.settings.APPLICATION_DETAI
 gone('uninstall page is closed', f'am start -a android.intent.action.DELETE -d package:{PK}', 'installer')
 gone('clock page is closed', 'am start -a android.settings.DATE_SETTINGS', 'settings')
 sh('am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.android.chrome'); time.sleep(4); ok('other apps settings still open', 'settings' in top().lower())
+ok('watches page changes while Settings is open', 'CONTENT_CHANGED' in events())
+sh('input keyevent HOME'); time.sleep(3); sh('input swipe 540 1800 540 500 250'); time.sleep(3); sh('input keyevent HOME'); time.sleep(2)
+e = events(); print(e); ok('stops watching after Settings', 'STATE_CHANGED' in e and 'CONTENT_CHANGED' not in e)
 print(sh(f'pm uninstall {PK}')); ok('uninstall is refused', PK in sh('pm list packages'))
 sh(f'am start -n {PK}/.MainActivity'); time.sleep(3)
 tap('Ask to turn off'); tap('Ask', False); ok('turning off needs a day', 'You can turn it off at' in dump()); shot('11-turn-off')
