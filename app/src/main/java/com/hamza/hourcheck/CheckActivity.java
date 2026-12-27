@@ -39,7 +39,7 @@ public class CheckActivity extends Activity {
             ask(BETTER, "3. Your final comments on the day", "e.g. good focus, but less phone tomorrow"); box[BETTER].setMinLines(2); box[BETTER].setGravity(Gravity.TOP);
             energy("4. Energy for the whole day (1 = crash, 5 = great)");
         } else {
-            l.addView(Ui.text(this, "Pause. How were the last 2 hours?", 24, Ui.INK, true));
+            l.addView(Ui.text(this, "Pause. Your last 2 hours", 24, Ui.INK, true));
             l.addView(Ui.text(this, "6 short questions, at least " + Logic.MIN_WORDS + " words in total.", 15, Ui.GREY, false), Ui.lp(this, 4));
             ask(ATE, "1. What did you eat or drink?", "e.g. oats with milk, or nothing");
             ask(FEEL, "2. How do you feel after it?", "e.g. calm and light, or sleepy");

@@ -49,6 +49,8 @@ def field(q):
                 if a[3] - a[1] > 60 and a[3] < 2250: return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
                 break
         sh('input swipe 540 700 540 1900 250' if i < 3 else 'input swipe 540 1500 540 1000 300'); time.sleep(1)
+def up():
+    for _ in range(3): sh('input swipe 540 700 540 1900 250'); time.sleep(.5)
 def seen(t):
     for i in range(7):
         if find(t): return True
@@ -133,7 +135,7 @@ ok('it is playing the chime', 'RingService' in sh(f'dumpsys activity services {P
 sh('input keyevent HOME'); time.sleep(4); ok('home button brings it back', waiting())
 sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('another app brings it back', waiting())
 sh('input keyevent BACK'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2); ok('back button does not close it', waiting())
-time.sleep(6); x = dump(); shot('4b-check'); ok('nothing covers the questions', 'Pause. How were' in x)
+time.sleep(6); x = dump(); shot('4b-check'); ok('nothing covers the questions', 'Pause. Your last 2' in x)
 ok('four answer boxes', len(fields()) >= 4)
 tap('Oats')
 def typ(q, t):
@@ -173,12 +175,12 @@ subprocess.run(['adb', 'emu', 'gsm', 'cancel', '03001234567']); time.sleep(4); s
 tap('Emergency call'); time.sleep(6); x = dump(); ok('dialer opens with 1122', 'CheckActivity' not in top() and '1122' in x); shot('9c-emergency')
 sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('call button cannot open other apps', waiting())
 # the same answer twice
-tap('Oats'); typ('2. How', 'calm and light'); typ('3. What', 'finished client report and replied to three emails'); tap('Wasted: No'); typ('5. How', 'nothing'); tap('Energy 4')
+up(); tap('Oats'); typ('2. How', 'calm and light'); typ('3. What', 'finished client report and replied to three emails'); tap('Wasted: No'); typ('5. How', 'nothing'); tap('Energy 4')
 ok('same answer twice is refused', seen('same last time')); tap('Save and unlock'); ok('still locked after a copied answer', 'CheckActivity' in top())
 # 10 PM while still writing: nothing typed is lost, then the whole-day review follows
 typ('3. What', ' then a call'); ok('changed answer is ready', seen('Ready'))
 sh('date 121821592026.50'); time.sleep(25); ok('typed answers are kept at 10 PM', seen('Ready')); tap('Save and unlock'); time.sleep(4)
-ok('day review comes at 10 PM', seen('Your day review') and 'CheckActivity' in top()); shot('12-day-review')
+ok('day review comes at 10 PM', seen('Your day review') and 'CheckActivity' in top()); up(); shot('12-day-review')
 ok('it shows the day so far', seen('finished client report'))
 typ('1. What did you eat since', 'chicken and salad'); typ('2. Describe', 'client work'); ok('short day is refused', seen('more word'))
 typ('2. Describe', ' until two then a call and family time'); typ('3. Your final', 'less phone tomorrow'); tap('Energy 4')
@@ -186,7 +188,7 @@ ok('day review is ready', seen('Ready')); shot('13-day-ready'); tap('Save and un
 sh(f'am start -n {PK}/.MainActivity'); time.sleep(3); x = dump(); shot('14-day-saved')
 ok('whole day is saved', 'Whole day' in x and 'Final comments: less phone tomorrow' in x); ok('next is 10 AM tomorrow', '10:00 AM' in x)
 sh('input keyevent HOME'); sh('date 121910002026.20'); time.sleep(5); ok('rings at 10 AM the next day', waiting(20)); shot('15-morning')
-ok('a new day asks the 2-hour questions', seen('Pause. How were'))
+ok('a new day asks the 2-hour questions', seen('Pause. Your last 2'))
 # restart while waiting
 subprocess.run(['adb', 'reboot']); time.sleep(10); subprocess.run(['adb', 'wait-for-device'])
 for _ in range(90):
