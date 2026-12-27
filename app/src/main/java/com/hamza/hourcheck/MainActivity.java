@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
             for (String[] n : need) c.addView(Ui.button(this, n[1], false, v -> fix(n[0])), Ui.lp(this, 8));
             add(c, 16);
         }
-        if (!P.on(this)) add(Ui.button(this, "Start hourly check-ins", true, v -> {
+        if (!P.on(this)) add(Ui.button(this, "Start check-ins", true, v -> {
             if (!need.isEmpty()) { Toast.makeText(this, "Finish the setup steps first", Toast.LENGTH_LONG).show(); return; }
             new AlertDialog.Builder(this).setTitle("Start and lock?").setMessage("After this you can't switch it off at once. Turning it off takes a 24-hour wait. Calls always work.")
                     .setNegativeButton("Not yet", null).setPositiveButton("Start", (d, w) -> {
@@ -79,14 +79,16 @@ public class MainActivity extends Activity {
             JSONObject o = l.get(i);
             LinearLayout c = Ui.card(this);
             boolean ok = "check".equals(o.optString("kind"));
-            boolean own = "note".equals(o.optString("kind"));
+            boolean own = "note".equals(o.optString("kind")), whole = "day".equals(o.optString("kind"));
+            String extra = (o.optInt("waste", -1) < 0 ? "" : "\nWasted time: " + P.wasted(o.optInt("waste"))) + (o.optString("better").isEmpty() ? "" : "\nBetter: " + o.optString("better"));
             if (own) c.setOnLongClickListener(v -> { new AlertDialog.Builder(this).setMessage("Delete this note?").setNegativeButton("Keep", null)
                     .setPositiveButton("Delete", (d, w) -> { P.removeNote(this, o.optLong("t")); show(); }).show(); return true; });
-            c.addView(Ui.text(this, P.fmt(o.optLong("t"), "h:mm a") + (own ? "   Note" : ok ? "   Energy " + o.optInt("energy") + "/5" : ""), 15, Ui.GREEN, true));
-            c.addView(Ui.text(this, ok ? "Ate: " + o.optString("ate") + "\nFelt: " + o.optString("feel") + "\nDid: " + o.optString("did") : o.optString("did"), 15, Ui.INK, false), Ui.lp(this, 4));
+            c.addView(Ui.text(this, P.fmt(o.optLong("t"), "h:mm a") + (own ? "   Note" : whole ? "   Whole day   Energy " + o.optInt("energy") + "/5" : ok ? "   Energy " + o.optInt("energy") + "/5" : ""), 15, Ui.GREEN, true));
+            c.addView(Ui.text(this, ok ? "Ate: " + o.optString("ate") + "\nFelt: " + o.optString("feel") + "\nDid: " + o.optString("did") + extra
+                    : whole ? o.optString("did") + "\nAte: " + o.optString("ate") + "\nFinal comments: " + o.optString("better") : o.optString("did"), 15, Ui.INK, false), Ui.lp(this, 4));
             add(c, 10);
         }
-        add(Ui.button(this, "Hours: " + hr(P.start(this)) + " to " + hr(P.end(this)), false, v -> hours()), 20);
+        add(Ui.button(this, "Every 2 hours from " + hr(P.start(this)) + ", day review " + hr(P.end(this)), false, v -> hours()), 20);
         if (P.on(this)) {
             add(Ui.button(this, "Test the alarm (rings in 1 minute)", false, v -> {
                 P.test(this); show();
@@ -126,11 +128,11 @@ public class MainActivity extends Activity {
     void hours() {
         NumberPicker a = pick(P.start(this)), z = pick(P.end(this));
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER); r.addView(a); r.addView(Ui.text(this, "  to  ", 16, Ui.INK, false)); r.addView(z);
-        new AlertDialog.Builder(this).setTitle("First and last check-in").setView(r).setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
-            if (a.getValue() > z.getValue()) { Toast.makeText(this, "The last hour must be after the first", Toast.LENGTH_LONG).show(); return; }
+        new AlertDialog.Builder(this).setTitle("First check-in and day review").setView(r).setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
+            if (a.getValue() > z.getValue()) { Toast.makeText(this, "The day review must be after the first check-in", Toast.LENGTH_LONG).show(); return; }
             if (P.on(this) && P.exit(this) != 2 && (a.getValue() > P.start(this) || z.getValue() < P.end(this))) {
                 Toast.makeText(this, "While it's on you can add hours, not remove them", Toast.LENGTH_LONG).show(); return; }
-            P.sp(this).edit().putInt("start", a.getValue()).putInt("end", z.getValue()).commit(); P.schedule(this); show();
+            P.sp(this).edit().putInt("first", a.getValue()).putInt("review", z.getValue()).commit(); P.schedule(this); show();
         }).show();
     }
     NumberPicker pick(int v) {
@@ -241,12 +243,13 @@ public class MainActivity extends Activity {
     void review() {
         title("Review", "Send your answers to Claude, then save its advice here.");
         List<JSONObject> w = P.since(this, P.dayStart(6));
-        int n = 0, sum = 0, miss = 0; Map<String, int[]> by = new TreeMap<>();
+        int n = 0, sum = 0, miss = 0, asked = 0, lot = 0, little = 0; Map<String, int[]> by = new TreeMap<>();
         int notes = 0;
         for (JSONObject o : w) {
-            if ("note".equals(o.optString("kind"))) { notes++; continue; }
+            if ("note".equals(o.optString("kind")) || "day".equals(o.optString("kind"))) { notes++; continue; }
             if (!"check".equals(o.optString("kind"))) { miss++; continue; }
             n++; sum += o.optInt("energy");
+            int ws = o.optInt("waste", -1); if (ws >= 0) asked++; if (ws == 1) little++; if (ws == 2) lot++;
             for (int i = 0; i < o.optJSONArray("foods").length(); i++) {
                 int[] x = by.computeIfAbsent(o.optJSONArray("foods").optString(i), k -> new int[2]); x[0]++; x[1] += o.optInt("energy");
             }
@@ -254,6 +257,7 @@ public class MainActivity extends Activity {
         LinearLayout c = Ui.card(this);
         c.addView(Ui.text(this, "Last 7 days", 18, Ui.INK, true));
         StringBuilder t = new StringBuilder(n == 0 ? "No answers yet." : n + " answers, " + miss + " skipped or missed\nAverage energy " + String.format(Locale.US, "%.1f", sum / (float) n) + "/5");
+        if (asked > 0) t.append("\nWasted time: a lot ").append(lot).append(", a little ").append(little).append(", none ").append(asked - lot - little);
         for (Map.Entry<String, int[]> x : by.entrySet()) if (x.getValue()[0] >= 2)
             t.append("\nAfter ").append(x.getKey()).append(": ").append(String.format(Locale.US, "%.1f", x.getValue()[1] / (float) x.getValue()[0])).append("/5");
         c.addView(Ui.text(this, t.toString(), 16, Ui.INK, false), Ui.lp(this, 6));

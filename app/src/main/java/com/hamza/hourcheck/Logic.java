@@ -22,15 +22,28 @@ public class Logic {
     }
     public static int words(String s) { return wordList(s).size(); }
 
-    /** Null when the answer is good enough, otherwise what is still missing. */
-    public static String problem(String ate, String feel, String did, int energy) {
+    /** Null when the answer is good enough, otherwise what is still missing. waste: -1 = not tapped, 0 = no, 1 = a little, 2 = a lot. */
+    public static String problem(String ate, String feel, String did, int waste, String better, int energy) {
         if (words(ate) == 0) return "Write what you ate (or \"nothing\")";
         if (words(feel) == 0) return "Write how you feel";
         if (words(did) == 0) return "Write what you did";
-        List<String> all = wordList(ate + " " + feel + " " + did);
+        if (waste < 0) return "Tap if you wasted time";
+        if (words(better) == 0) return "Write how it could be better";
+        List<String> all = wordList(ate + " " + feel + " " + did + " " + better);
         if (all.size() < MIN_WORDS) return (MIN_WORDS - all.size()) + " more word" + (MIN_WORDS - all.size() == 1 ? "" : "s");
         if (new HashSet<>(all).size() < 8) return "Use different words, not the same ones again";
         if (words(did) < 3) return "Say a little more about what you did";
+        if (waste > 0 && words(better) < 3) return "You wasted time. Say a little more about what to change";
+        if (energy < 1) return "Tap your energy, 1 to 5";
+        return null;
+    }
+    /** The same for the whole-day review. */
+    public static String dayProblem(String ate, String day, String comments, int energy) {
+        if (words(ate) == 0) return "Write what you ate (or \"nothing\")";
+        List<String> all = wordList(day);
+        if (all.size() < MIN_WORDS) return "Your day: " + (MIN_WORDS - all.size()) + " more word" + (MIN_WORDS - all.size() == 1 ? "" : "s");
+        if (new HashSet<>(all).size() < 8) return "Use different words, not the same ones again";
+        if (words(comments) < 3) return "Write your final comments (3 words or more)";
         if (energy < 1) return "Tap your energy, 1 to 5";
         return null;
     }
@@ -42,22 +55,32 @@ public class Logic {
         return k.getTimeInMillis();
     }
 
-    /** Next check-in: every full hour from start to end (both included), or an earlier snooze. */
+    /** Check-in hours: every 2 hours from the first one, then the whole-day review. Never less than 2 hours apart. */
+    public static List<Integer> slots(int first, int review) {
+        List<Integer> l = new ArrayList<>();
+        for (int h = first; h + 2 <= review; h += 2) l.add(h);
+        l.add(review);
+        return l;
+    }
+    /** From the review hour until it closes, the whole-day questions are asked. */
+    public static boolean isReview(long now, int review) { return now >= at(now, review); }
+
+    /** Next check-in, or an earlier snooze. */
     public static long next(long now, int start, int end, long snooze) {
         long n = 0;
-        for (int h = start; h <= end && n == 0; h++) if (at(now, h) > now) n = at(now, h);
+        for (int h : slots(start, end)) if (n == 0 && at(now, h) > now) n = at(now, h);
         if (n == 0) {
             Calendar k = Calendar.getInstance();
             k.setTimeInMillis(now); k.add(Calendar.DAY_OF_YEAR, 1);
-            n = at(k.getTimeInMillis(), start);
+            n = at(k.getTimeInMillis(), slots(start, end).get(0));
         }
         return snooze > now && snooze < n ? snooze : n;
     }
 
-    /** The last full hour that should have rung today, or 0 if none yet. */
+    /** The last check-in that should have rung today, or 0 if none yet. */
     public static long previous(long now, int start, int end) {
         long p = 0;
-        for (int h = start; h <= end; h++) if (at(now, h) <= now) p = at(now, h);
+        for (int h : slots(start, end)) if (at(now, h) <= now) p = at(now, h);
         return p;
     }
     /** True when a check-in was due but never shown (phone was off, app was killed). */

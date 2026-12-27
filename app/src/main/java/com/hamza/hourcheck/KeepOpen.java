@@ -21,10 +21,10 @@ public class KeepOpen extends AccessibilityService {
     @Override protected void onServiceConnected() { // runs right after a restart
         P.catchUp(this); P.schedule(this);
         watch(true);                                // stays on only if a Settings page is open now
-        h.removeCallbacks(watchdog); h.postDelayed(watchdog, 60000);
+        h.removeCallbacks(watchdog); h.postDelayed(watchdog, 300000);
     }
     /** A lost alarm still rings. This timer never wakes a sleeping phone. */
-    final Runnable watchdog = new Runnable() { public void run() { P.catchUp(KeepOpen.this); h.postDelayed(this, 60000); } };
+    final Runnable watchdog = new Runnable() { public void run() { P.catchUp(KeepOpen.this); h.postDelayed(this, 300000); } };
 
     /**
      * Battery: hearing about every small change on the screen (scrolling, typing, video) in every app is costly.
@@ -51,7 +51,7 @@ public class KeepOpen extends AccessibilityService {
         if (e.getPackageName() == null) return;
         String p = e.getPackageName().toString();
         long now = SystemClock.elapsedRealtime();
-        if (now - checked > 20000) { checked = now; P.catchUp(this); }   // watchdog: a lost alarm still rings
+        if (now - checked > 60000) { checked = now; P.catchUp(this); }   // watchdog: a lost alarm still rings
         boolean opened = e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
         if (canStopUs(p)) { if (opened && !watching) watch(true); }
         else if (watching && now - leftAt > 1000 && !p.equals("com.android.systemui") && !isKeyboard(p)) {
