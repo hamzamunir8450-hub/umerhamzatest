@@ -37,9 +37,10 @@ public class RingService extends Service {
         boolean reminder = i == null || AlarmReceiver.REMIND.equals(i.getAction());   // null: Android restarted us, so stay calm
         firedAt = SystemClock.elapsedRealtime(); lastChime = 0;
         loudUntil = firedAt + (reminder ? REMINDER : LOUD);
-        lightUp = !reminder; quiet = reminder; resting = false;
+        lightUp = !reminder; resting = false;
+        quiet = reminder || P.onScreen;   // the questions are already open: no pop-up on top of them
         wl.acquire(loudUntil - firedAt + 5000);
-        Notification n = note(reminder);
+        Notification n = note(quiet);
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
         again(0);
